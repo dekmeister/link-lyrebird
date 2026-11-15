@@ -22,6 +22,15 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: python -m pip install -e ".[dev]"
+      - name: Build the P.528 library (decision 0014)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+            cmd //c "call \"$vs\\VC\\Auxiliary\\Build\\vcvars64.bat\" && python tools/build_p528.py"
+          else
+            python tools/build_p528.py
+          fi
       - name: Ruff
         run: |
           ruff check .
@@ -58,6 +67,15 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: python -m pip install -e ".[dev,freeze]"
+      - name: Build the P.528 library (decision 0014)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+            cmd //c "call \"$vs\\VC\\Auxiliary\\Build\\vcvars64.bat\" && python tools/build_p528.py"
+          else
+            python tools/build_p528.py
+          fi
       - name: Licence guard (core and build)
         run: python tools/licence_guard.py --build --inventory build/licence-inventory-build.md
       - name: Build one-folder bundle

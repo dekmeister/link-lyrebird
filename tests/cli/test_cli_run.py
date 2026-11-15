@@ -155,7 +155,7 @@ def test_run_reports_scenario_and_run_errors(
         encoding="utf-8",
     )
     assert main(["run", str(p528)]) == EXIT_INVALID_INPUT
-    assert "cannot run" in capsys.readouterr().err
+    assert "needs msl_datum, polarisation" in capsys.readouterr().err
 
 
 @pytest.mark.unit

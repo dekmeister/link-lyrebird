@@ -35,6 +35,8 @@ def write_link_scenario(
     link_extra: str = "",
     primary: str = "{model: itu_p525}",
     log_rows: slice | None = None,
+    environment: str = "",
+    frequency: str = "1.35 GHz",
 ) -> Path:
     """Write logs/uav1.csv and scenario.yaml into ``folder``; return the scenario path."""
     (folder / "logs").mkdir(parents=True, exist_ok=True)
@@ -49,7 +51,7 @@ def write_link_scenario(
 scenario:
   name: pipeline-test
   epoch_utc: 2026-01-01T00:00:00Z
-{scenario_keys}
+{scenario_keys}{environment}
 platforms:
   - id: gcs
     position: {{lat: {GCS[0]} deg, lon: {GCS[1]} deg, height: {GCS[2]} m,
@@ -81,7 +83,7 @@ links:
   - id: up
     tx: gcs/mast
     rx: uav1/ant
-    frequency: 1.35 GHz
+    frequency: {frequency}
     propagation:
       primary: {primary}
 {link_extra}"""

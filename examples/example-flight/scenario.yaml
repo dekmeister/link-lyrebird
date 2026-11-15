@@ -45,5 +45,5 @@ links:
     rx: uav1/c2_belly
     frequency: 1.35 GHz
     propagation:
-      primary: {model: itu_p528, time_percent: 50}
+      primary: {model: itu_p528, time_percent: 50, polarisation: vertical, msl_datum: EGM2008}
       additional: [{model: itu_p526_obstacles}]

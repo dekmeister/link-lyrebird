@@ -27,6 +27,7 @@ from rflink.scenario.schema import (
     SCHEMA_VERSION,
     Antenna,
     Link,
+    ModelSelection,
     Platform,
     ScenarioDocument,
 )
@@ -233,6 +234,47 @@ def _consistency_issues(doc: ScenarioDocument, yaml_doc: YamlDocument) -> Iterab
         yield issue(("links", index, "id"), f"duplicate link id {doc.links[index].id!r}")
     for index, link in enumerate(doc.links):
         yield from _link_issues(index, link, antennas, issue)
+        yield from _model_issues(index, link, doc, issue)
+
+
+def _given(selection: ModelSelection) -> frozenset[str]:
+    """The keys of a model selection that were given, besides ``model``."""
+    return frozenset(
+        name
+        for name in ("time_percent", "polarisation", "msl_datum")
+        if getattr(selection, name) is not None
+    )
+
+
+def _model_issues(index: int, link: Link, doc: ScenarioDocument, issue: Any) -> Iterable[Issue]:
+    """Model identifiers, parameters and combinations (design doc 10.3; decision 0014)."""
+    from rflink.propagation.registry import selection_issues
+
+    propagation = link.propagation
+    found = selection_issues(
+        (propagation.primary.model, _given(propagation.primary)),
+        [(m.model, _given(m)) for m in propagation.additional],
+    )
+    for which, message in found:
+        path: KeyPath = (
+            ("links", index, "propagation", "primary")
+            if which is None
+            else ("links", index, "propagation", "additional", which)
+        )
+        yield issue(path, message)
+    for which, selection in [(None, propagation.primary), *enumerate(propagation.additional)]:
+        datum = selection.msl_datum
+        if datum is not None and datum not in doc.environment.geoid_grids:
+            path = (
+                ("links", index, "propagation", "primary", "msl_datum")
+                if which is None
+                else ("links", index, "propagation", "additional", which, "msl_datum")
+            )
+            yield issue(
+                path,
+                f"msl_datum {datum!r} has no geoid grid in environment.geoid_grids "
+                "(heights above mean sea level need one; decision 0014)",
+            )
 
 
 def _link_issues(

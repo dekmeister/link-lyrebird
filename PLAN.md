@@ -20,7 +20,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-step default and required gap limit settled in decision 0010's review; scenario keys arrive in Stage 6 |
 | 5 | Antenna patterns and polarisation | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). P.525 version unconfirmed and run-folder details proposed in [0013](docs/decisions/0013-run-folder-and-link-budget.md), awaiting owner review |
-| 7 | Propagation plugin framework and P.528 | Not started |
+| 7 | Propagation plugin framework and P.528 | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
 | 8 | Terrain, line of sight, diffraction and buildings | Not started |
 | 9 | Additional models: ITM and two-ray | Not started |
 | 10 | Scale and performance | Not started |
@@ -408,8 +408,10 @@ comes from the reference implementation.
   dimension; in strict mode it raises.
 - `unit`: a disallowed primary and additive combination is a load error.
 - `reference`: P.528 matches the ITU validation data files for the
-  Recommendation across the full published grid (tolerance stated and
-  justified from the data's printed precision).
+  Recommendation, at a 20-distance sample of every table and column
+  (18 000 values; tolerance stated and justified from the data's printed
+  precision). The owner replaced the full published grid with this sample,
+  which is run only when the P.528 code is edited (decision 0014).
 - `reference`: P.528 matches the example values in the NTIA repository.
 - `golden`: the Stage 6 golden run is unchanged after the refactor.
 - `e2e`: a scenario using P.528 records the standard, implementation version
@@ -638,7 +640,7 @@ Depends on the chosen visual direction from the design exploration.
 | ~~Fast-timeline rate and default gap limit~~ Resolved: fast step defaults to the slowest log's interval, gap limit required ([0010](docs/decisions/0010-timeline-and-log-ingestion.md)); analysis step from an error budget ([0011](docs/decisions/0011-analysis-step-and-aggregation.md)) | Stage 6 |
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method. Placeholder `rflink-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
-| P.528 binding approach | Stage 7 |
+| ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
 | Confirm the composite airborne-over-terrain method | Stage 8 |
 | Terrain tile format and tool | Stage 12 |
 | Visual direction | Stage 13 |

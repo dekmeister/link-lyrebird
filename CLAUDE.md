@@ -26,9 +26,13 @@ and ask. Do not resolve the conflict silently.
 
 ```
 python -m pip install -e ".[dev]"     # set up
+python tools/build_p528.py             # build the NTIA P.528 library (g++ or MSVC); needed to run P.528
 pytest                                 # full suite, offline guard on
 pytest -m "unit or property"           # fast loop
 pytest --require-reference             # stage gate: missing reference data fails
+pytest --p528-tables -k itu_tables    # P.528 vs a sample of the ITU tables (~3 min); ONLY
+                                       # when third_party/ntia-p528, propagation/p528.py or
+                                       # tools/build_p528.py is edited. Never the full grid.
 ruff check . && ruff format --check .  # lint and format
 mypy --strict src                      # types
 python tools/licence_guard.py          # dependency licence check
@@ -65,7 +69,9 @@ viewer/         CesiumJS front end (Stage 13 onward)
 tests/          mirrors src; tests/data holds redistributable fixtures
 reference_data/ git-ignored; user-supplied reference material
 docs/           design doc, decisions, verification status
-tools/          guards and report generators
+tools/          guards, report generators and build scripts
+third_party/    vendored third-party source (NTIA P.528), kept byte for byte;
+                changes listed in each folder's MODIFICATIONS.md
 ```
 
 Dependencies point one way: core packages never import `server` or `viewer`.

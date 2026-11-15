@@ -186,6 +186,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "(default: $RFLINK_FROZEN_EXE).",
     )
     group.addoption(
+        "--p528-tables",
+        action="store_true",
+        default=False,
+        help="Compare P.528 with a sample of the ITU data tables (about 3 min); run only "
+        "when the P.528 code is edited.",
+    )
+    group.addoption(
         "--requirements",
         default=None,
         help="Requirement registry (default: <rootdir>/docs/requirements.toml).",

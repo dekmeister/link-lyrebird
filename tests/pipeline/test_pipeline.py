@@ -356,7 +356,7 @@ def test_dropout_longer_than_the_gap_limit_gives_null_steps(tmp_path: Path) -> N
         assert flags[i] == ("missing_rx_attitude", "missing_rx_position")
     for name in RESULT_COLUMNS[4:-1]:
         values = col(out, name)
-        if name in ("tx_power_dbm", "tx_feeder_loss_db", "rx_feeder_loss_db"):
+        if name in ("tx_power_dbm", "tx_feeder_loss_db", "rx_feeder_loss_db", "propagation_mode"):
             continue
         assert np.isnan(values[gap]).all(), name  # null, never zero
 
@@ -404,23 +404,36 @@ def test_gap_limit_is_required_and_steps_default(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_models_other_than_free_space_are_refused(tmp_path: Path) -> None:
+@pytest.mark.req("CONV-10.3-03")
+def test_model_selection_rules_at_load_and_run(tmp_path: Path) -> None:
     times = sample_times_ns(0, SECOND_NS, 11)
+    # P.528 needs its parameters (no defaults) and a geoid grid for its MSL heights.
+    path = write_link_scenario(tmp_path, orbit(), times, primary="{model: itu_p528}")
+    with pytest.raises(ScenarioError, match="needs msl_datum, polarisation"):
+        load_scenario(path)
     path = write_link_scenario(
-        tmp_path, orbit(), times, primary="{model: itu_p528, time_percent: 50}"
+        tmp_path,
+        orbit(),
+        times,
+        primary="{model: itu_p528, time_percent: 50, polarisation: vertical, msl_datum: EGM96}",
     )
-    with pytest.raises(RunError, match="Stages 7 to 9"):
-        compute_run(load_scenario(path))
+    with pytest.raises(ScenarioError, match="has no geoid grid"):
+        load_scenario(path)
+    # Free space takes no time percentage; unknown models are load errors.
     path = write_link_scenario(
         tmp_path, orbit(), times, primary="{model: itu_p525, time_percent: 50}"
     )
-    with pytest.raises(RunError, match="no time percentage"):
-        compute_run(load_scenario(path))
+    with pytest.raises(ScenarioError, match="does not take time_percent"):
+        load_scenario(path)
+    path = write_link_scenario(tmp_path, orbit(), times, primary="{model: itu_p999}")
+    with pytest.raises(ScenarioError, match="unknown model"):
+        load_scenario(path)
+    # P.526 is planned: it validates with P.528 but not with free space, and a run refuses it.
     path = write_link_scenario(
         tmp_path, orbit(), times, link_extra="      additional: [{model: itu_p526_obstacles}]\n"
     )
-    with pytest.raises(RunError, match="no additional models"):
-        compute_run(load_scenario(path))
+    with pytest.raises(ScenarioError, match="cannot be combined with primary 'itu_p525'"):
+        load_scenario(path)
     path = write_link_scenario(
         tmp_path, orbit(), times, gcs_pattern="{parametric: itu_f1336_omni, peak_gain: 6 dBi}"
     )

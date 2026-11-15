@@ -10,6 +10,7 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -20,6 +21,17 @@ def main() -> int:
     from PyInstaller.__main__ import run  # type: ignore[import-untyped]  # build-time only
 
     build = REPO_ROOT / "build" / "pyinstaller"
+    native = (
+        REPO_ROOT
+        / "src"
+        / "rflink"
+        / "propagation"
+        / "_native"
+        / ("p528.dll" if sys.platform == "win32" else "libp528.so")
+    )
+    if not native.is_file():
+        print(f"{native} is missing: run python tools/build_p528.py first", file=sys.stderr)
+        return 1
     run(
         [
             "--onedir",
@@ -38,6 +50,10 @@ def main() -> int:
             # core imports without it), which PyInstaller's analysis cannot see.
             "--hidden-import",
             "pyarrow.parquet",
+            # The P.528 reference implementation (decision 0014), at the place
+            # rflink.resources.native_library looks for it.
+            "--add-binary",
+            f"{native}{os.pathsep}rflink/propagation/_native",
             str(REPO_ROOT / "src" / "rflink" / "__main__.py"),
         ]
     )

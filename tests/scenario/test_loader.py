@@ -134,6 +134,13 @@ def test_defaults_apply_only_where_the_design_doc_states_them(
     # Without an environment there are no geoid grids, so the fixed site's
     # orthometric height becomes ellipsoidal.
     no_env = no_env.replace("height_datum: AHD", "height_datum: WGS84_ellipsoid")
+    # P.528's mean-sea-level heights need a geoid grid (decision 0014), so the
+    # link uses free space here.
+    no_env = no_env.replace(
+        "primary: {model: itu_p528, time_percent: 50, polarisation: vertical, msl_datum: EGM2008}\n"
+        "      additional: [{model: itu_p526_obstacles}]",
+        "primary: {model: itu_p525}",
+    )
     env = load_scenario(write_scenario(no_env, "no-env.yaml")).document.environment
     assert env.dem is None
     assert env.k_factor == 4.0 / 3.0

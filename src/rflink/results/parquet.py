@@ -44,7 +44,9 @@ def write_parquet(table: ResultsTable, path: Path, metadata: dict[str, str]) -> 
         elif column.kind is Kind.INT64:
             array = pa.array(np.asarray(column.values, dtype=np.int64), type=pa.int64())
         elif column.kind is Kind.STRING:
-            array = pa.array([str(v) for v in column.values], type=pa.string())
+            array = pa.array(
+                [None if v is None else str(v) for v in column.values], type=pa.string()
+            )
         else:
             array = pa.array([list(row) for row in column.values], type=pa.list_(pa.string()))
         arrays.append(array)

@@ -455,8 +455,18 @@ class Platform(_Model):
 
 
 class ModelSelection(_Model):
+    """A propagation model and its parameters (design doc 10.3).
+
+    Which parameters a model needs, accepts or refuses is declared by the
+    model itself and checked by the loader (decision 0014).
+    """
+
     model: Identifier
     time_percent: float | None = None
+    polarisation: Literal["horizontal", "vertical"] | None = None
+    """Linear polarisation the model assumes for ground effects (ITU-R P.528: T_pol)."""
+    msl_datum: DatumName | None = None
+    """Vertical datum, named in environment.geoid_grids, giving heights above mean sea level."""
 
     @field_validator("time_percent")
     @classmethod

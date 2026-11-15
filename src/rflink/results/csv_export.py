@@ -23,7 +23,7 @@ def _cell(kind: Kind, value: object) -> str:
         return "" if math.isnan(x) else repr(x)
     if kind is Kind.FLAGS:
         return ";".join(value)  # type: ignore[arg-type]
-    return str(value)
+    return "" if value is None else str(value)
 
 
 def results_csv(table: ResultsTable, run_id: str) -> str:
