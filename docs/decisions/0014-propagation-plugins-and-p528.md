@@ -97,11 +97,19 @@ source (docs/reference-data.md).
 
 - **ITU data tables.** They match horizontal polarisation (T_pol = 0) to
   the printed 0.1 dB and differ from vertical by up to 2.6 dB at 100 MHz, so
-  they are horizontal; the text does not say. The routine test checks all
-  50 tables, every one of the 18 (h1, h2) columns, at 13 distances (11 700
-  values): the largest difference is 0.0500 dB, within the 0.05 dB that
-  0.1 dB printing allows. `--p528-full-grid` checks every published row
-  (see "Full grid" below).
+  they are horizontal; the text does not say. The table test checks all 50
+  tables and all 18 (h1, h2) columns at 20 distances from 0 to 1000 km:
+  18 000 values, with a largest difference of 0.0500 dB, within the 0.05 dB
+  that 0.1 dB printing allows. It takes about 2.5 minutes on 4 cores.
+- **Owner's rule on the table test (2026-11-15).** The full published grid
+  (about 900 000 values, roughly 1.5 h on 4 cores) is not run; the run
+  started for the gate was stopped. The sampled table test is opt-in
+  (`pytest --p528-tables -k itu_tables`). It is run only when the P.528 code
+  is edited (`third_party/ntia-p528`, `src/rflink/propagation/p528.py`,
+  `tools/build_p528.py`), and not in normal or gate runs. This replaces
+  PLAN.md's "across the full published grid" for Stage 7. Normal runs keep
+  the fast P.528 checks: the NTIA examples, the Tables 4 and 5
+  interpolation, and the source provenance.
 - The four NTIA README examples match within 0.05 dB.
 - The corrected interpolation reproduces P.528-5 Tables 4 and 5 at K = -11,
   p = 92.5 and p = 7.5. The uncorrected line would give 2.8508 instead of

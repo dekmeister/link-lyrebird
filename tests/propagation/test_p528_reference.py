@@ -3,9 +3,12 @@
 Oracles:
 
 - The ITU-R P.528-5 data tables (supplement ZIP; see p528_tables.py). The
-  routine test checks every table and every (h1, h2) column at 13 distances
-  from 0 to 1000 km; ``--p528-full-grid`` checks every published row (about
-  900 000 calls, roughly 1.5 h on 4 cores).
+  table test checks every table and every (h1, h2) column at 20 distances
+  from 0 to 1000 km (18 000 values, under 3 minutes on 4 cores). Owner's
+  rule (2026-11-15): it is run only when the P.528 code is edited
+  (``third_party/ntia-p528``, ``src/rflink/propagation/p528.py`` or
+  ``tools/build_p528.py``), with ``--p528-tables``, and the full grid of
+  every published row is not run.
 - The example values in the NTIA README (third_party/ntia-p528/README.md,
   "Example Values").
 - P.528-5 Tables 4 and 5 (Nakagami-Rice), for the one line corrected in the
@@ -28,10 +31,15 @@ from p528_tables import TABLE_TOLERANCE_DB, ZIP_NAME, ZIP_SOURCE, check_rows, re
 
 from rflink.propagation.p528 import call_p528
 
-SAMPLE_DISTANCES_KM = (0, 1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 700, 1000)
+# 20 of the 1001 distances in every table and column: dense below 100 km, where
+# the line-of-sight, diffraction and troposcatter regions meet (owner, 2026-11-15:
+# a subset under 5 minutes instead of the full grid).
+SAMPLE_DISTANCES_KM = (
+    0, 1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 1000,
+)  # fmt: skip
 
 
-def _compare(zip_path: Path, distances: tuple[float, ...] | None) -> None:
+def _compare(zip_path: Path, distances: tuple[float, ...]) -> None:
     tables = read_tables(zip_path)
     assert len(tables) == 50
     assert {t.p_percent for t in tables} == {1.0, 5.0, 10.0, 50.0, 95.0}
@@ -50,7 +58,14 @@ def _compare(zip_path: Path, distances: tuple[float, ...] | None) -> None:
 @pytest.mark.reference
 @pytest.mark.req("CONV-14-12")
 @pytest.mark.req("CONV-10.4-02")
-def test_p528_matches_itu_tables_at_sampled_distances(reference_data: object) -> None:
+def test_p528_matches_itu_tables_at_sampled_distances(
+    reference_data: object, request: pytest.FixtureRequest
+) -> None:
+    if not request.config.getoption("--p528-tables"):
+        pytest.skip(
+            "ITU table check is run only when the P.528 code changes (--p528-tables; "
+            "owner, 2026-11-15)"
+        )
     zip_path = reference_data.path(ZIP_NAME, ZIP_SOURCE)  # type: ignore[attr-defined]
     _compare(zip_path, SAMPLE_DISTANCES_KM)
 
@@ -58,17 +73,6 @@ def test_p528_matches_itu_tables_at_sampled_distances(reference_data: object) ->
 @pytest.mark.reference
 @pytest.mark.req("CONV-14-12")
 @pytest.mark.req("CONV-10.4-02")
-def test_p528_matches_itu_tables_full_grid(
-    reference_data: object, request: pytest.FixtureRequest
-) -> None:
-    if not request.config.getoption("--p528-full-grid"):
-        pytest.skip("full P.528 grid is opt-in (--p528-full-grid; about 1.5 h on 4 cores)")
-    zip_path = reference_data.path(ZIP_NAME, ZIP_SOURCE)  # type: ignore[attr-defined]
-    _compare(zip_path, None)
-
-
-@pytest.mark.reference
-@pytest.mark.req("CONV-14-12")
 @pytest.mark.parametrize(
     ("d_km", "h1", "h2", "f_mhz", "t_pol", "p", "expected"),
     [

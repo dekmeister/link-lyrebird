@@ -30,7 +30,9 @@ python tools/build_p528.py             # build the NTIA P.528 library (g++ or MS
 pytest                                 # full suite, offline guard on
 pytest -m "unit or property"           # fast loop
 pytest --require-reference             # stage gate: missing reference data fails
-pytest --require-reference --p528-full-grid -k full_grid   # every ITU P.528 table row (~1.5 h)
+pytest --p528-tables -k itu_tables    # P.528 vs a sample of the ITU tables (~3 min); ONLY
+                                       # when third_party/ntia-p528, propagation/p528.py or
+                                       # tools/build_p528.py is edited. Never the full grid.
 ruff check . && ruff format --check .  # lint and format
 mypy --strict src                      # types
 python tools/licence_guard.py          # dependency licence check

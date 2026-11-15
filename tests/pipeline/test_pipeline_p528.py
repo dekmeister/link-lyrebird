@@ -151,3 +151,30 @@ def test_manifest_records_standard_implementation_and_time_percent(
     assert primary["rate"].startswith("slow")
     roles = [entry["role"] for entry in manifest["inputs"]]
     assert "geoid grid EGM96" in roles
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-10.3-01")
+def test_each_link_runs_the_model_it_names_and_nothing_is_chosen_for_it(tmp_path: Path) -> None:
+    from rflink.scenario import ScenarioError
+
+    path = scenario(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    # No automatic selection: a link without a primary model is a load error.
+    path.write_text(text.replace(f"      primary: {P528_SELECTION}\n", ""), encoding="utf-8")
+    with pytest.raises(ScenarioError, match="propagation"):
+        load_scenario(path)
+    # Two links between the same antennas, naming different models, each run the one named.
+    second = (
+        "  - id: up_fs\n    tx: gcs/mast\n    rx: uav1/ant\n    frequency: 1.35 GHz\n"
+        "    propagation:\n      primary: {model: itu_p525}\n"
+    )
+    path.write_text(text + second, encoding="utf-8")
+    out = compute_run(load_scenario(path), strict=True)
+    links = out.manifest["links"]
+    assert isinstance(links, list)
+    assert [link["propagation"]["primary"]["model"] for link in links] == ["itu_p528", "itu_p525"]
+    ids = out.table.column("link_id").values
+    model_loss = col(out, "model_loss_db")
+    assert np.isfinite(model_loss[ids == "up"]).any()
+    assert np.isnan(model_loss[ids == "up_fs"]).all()  # free space has no slow term

@@ -78,14 +78,14 @@ def read_tables(zip_path: Path) -> list[Table]:
     return tables
 
 
-def check_rows(args: tuple[Table, tuple[float, ...] | None]) -> tuple[str, int, float, list[str]]:
-    """Compare one table at the given distances (all if None); runs in a worker."""
+def check_rows(args: tuple[Table, tuple[float, ...]]) -> tuple[str, int, float, list[str]]:
+    """Compare one table at the given distances; runs in a worker process."""
     table, distances = args
     worst = 0.0
     count = 0
     failures: list[str] = []
     for d_km, values in table.rows:
-        if distances is not None and d_km not in distances:
+        if d_km not in distances:
             continue
         for h1, h2, expected in zip(table.h1_m, table.h2_m, values, strict=True):
             raw = call_p528(d_km, h1, h2, table.f_mhz, TABLE_POLARISATION, table.p_percent)

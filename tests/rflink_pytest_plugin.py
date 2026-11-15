@@ -186,10 +186,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "(default: $RFLINK_FROZEN_EXE).",
     )
     group.addoption(
-        "--p528-full-grid",
+        "--p528-tables",
         action="store_true",
         default=False,
-        help="Also compare P.528 with every row of the ITU data tables (slow; stage gate).",
+        help="Compare P.528 with a sample of the ITU data tables (about 3 min); run only "
+        "when the P.528 code is edited.",
     )
     group.addoption(
         "--requirements",
