@@ -8,11 +8,14 @@ Policy (CLAUDE.md hard rule 10; design doc section 15.1; decision 0002):
 
 - ``core`` group (``[project] dependencies`` and everything they pull in):
   strong copyleft (GPL, AGPL) fails; an unrecognised licence fails; weak
-  copyleft (LGPL, MPL, EPL, CDDL) passes with a warning; permissive passes.
+  copyleft (LGPL, MPL, EPL, CDDL) fails unless a reviewed override allows
+  it, and then passes with a warning so its notice obligations stay visible
+  in the inventory; permissive passes.
 - ``build`` group (``[project.optional-dependencies] freeze``, checked with
-  ``--build``): the same, except that a reviewed entry in the overrides file
-  may allow a specific package in this group, for example a GPL tool with an
-  exception that permits distributing its output under any licence.
+  ``--build``): the same rules.
+- A reviewed entry in the overrides file may allow a specific package, but
+  only in the groups it names, for example a GPL build tool with an exception
+  that permits distributing its output under any licence.
 - A dependency that is required but not installed is a failure, never a skip.
 
 Usage::
@@ -314,7 +317,8 @@ def _verdict(group: str, info: LicenceInfo, override: Override | None) -> tuple[
     if category is Category.UNKNOWN:
         return "fail", "licence not recognised; review and add an override"
     if category is Category.WEAK_COPYLEFT:
-        return "warn", "weak copyleft; record how it is linked and distributed"
+        # Decision 0002 as amended by the owner: weak copyleft needs review.
+        return "fail", "weak copyleft; needs a reviewed override (decision 0002)"
     return "ok", ""
 
 
