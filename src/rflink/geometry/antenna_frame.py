@@ -13,6 +13,9 @@ Local NED is built at the platform's reference point, where the attitude is
 defined (design doc 4.4: "rebuilt at each time step from the platform's
 current position"). Pattern angles follow design doc 5.1: theta is the polar
 angle from +z in [0, pi], phi is measured from +x toward +y in [0, 2 pi).
+These are the spherical coordinates of IEEE Std 149 (antenna measurement
+practice), the system antenna pattern files are normally given in
+(decision 0009).
 When theta is 0 or pi, phi has no meaning and is returned as 0; a pattern's
 value at its poles must not depend on phi.
 

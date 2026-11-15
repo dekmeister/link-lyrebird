@@ -5,7 +5,11 @@ Conventions:
 - Storage is a unit quaternion, Hamilton convention, components (x, y, z, w)
   as in SciPy. The rotation maps a vector's body-axis components to its
   local NED components: ``v_ned = attitude.body_to_ned(v_body)``.
-- Body axes: x forward, y right, z down (design doc 4.1).
+- Body axes: x forward, y right, z down (design doc 4.1). These are the
+  standard aerospace body axes (ISO 1151-1, flight dynamics), and the
+  attitude is referred to local north-east-down, as in aircraft navigation
+  practice (decision 0009 names the conventions matched; the standards'
+  text is not in the repository).
 - Euler angles appear only at the boundaries: yaw, pitch, roll in the
   aerospace 3-2-1 intrinsic sequence, R = Rz(yaw) Ry(pitch) Rx(roll). Yaw
   (heading) is positive clockwise from true north seen from above, pitch
@@ -124,6 +128,13 @@ class Mounting:
     - yaw 90 degrees: boresight (antenna x) toward the right wing.
 
     In matrix form, R_body->ant = Rx(180) R(yaw, pitch, roll)^T.
+
+    Conventions matched (decision 0009): the body frame is the aerospace body
+    axes (ISO 1151-1), and the antenna frame is the one antenna patterns are
+    normally published in, with the antenna's own axis (theta = 0 in the
+    spherical coordinates of IEEE Std 149) pointing away from its ground
+    plane. The mounting angles act in body axes so that every angle keeps the
+    same sense as aircraft attitude.
     """
 
     body_to_antenna: Rotation
