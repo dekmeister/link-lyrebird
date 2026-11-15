@@ -91,7 +91,85 @@ def build_parser() -> argparse.ArgumentParser:
     pattern.add_argument(
         "--frequency", default=None, help="link frequency for the band check, e.g. 1.35GHz"
     )
+    run = commands.add_parser(
+        "run",
+        help="compute a run and write its run folder",
+        description="Compute every link of a scenario and write a run folder holding "
+        "results.parquet and manifest.json. The default folder is runs/<run id> next to the "
+        "scenario. An existing folder is never overwritten.",
+    )
+    run.add_argument("scenario", type=Path, help="scenario file (YAML)")
+    run.add_argument("--out", type=Path, default=None, help="run folder to create")
+
+    export = commands.add_parser("export", help="export a run folder")
+    formats = export.add_subparsers(dest="format", metavar="FORMAT", required=True)
+    export_csv = formats.add_parser(
+        "csv",
+        help="results as CSV, one row per link per analysis step",
+        description="Write a run's results as CSV, with the run identifier in the first "
+        "column. Missing values are empty cells. Writes to standard output unless --out names "
+        "a file; the run folder itself is never changed.",
+    )
+    export_csv.add_argument("run", type=Path, help="run folder")
+    export_csv.add_argument("--out", type=Path, default=None, help="CSV file to create")
     return parser
+
+
+def _run(scenario_path: Path, out: Path | None) -> int:
+    from rflink.pipeline import RunError, compute_run
+    from rflink.results import RunFolderError, write_run
+    from rflink.scenario import ScenarioError, load_scenario
+
+    try:
+        scenario = load_scenario(scenario_path)
+        output = compute_run(scenario)
+        folder = out if out is not None else scenario.source.parent / "runs" / output.run_id
+        manifest = write_run(folder, output.table, output.manifest)
+    except ScenarioError as exc:
+        print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)
+        for issue in exc.issues:
+            print(f"  {issue.format(exc.source)}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    except (RunError, RunFolderError) as exc:
+        print(f"cannot run: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    print(
+        json.dumps(
+            {
+                "run_id": output.run_id,
+                "folder": str(manifest.parent),
+                "rows": output.table.rows,
+                "links": [link.id for link in scenario.document.links],
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return EXIT_OK
+
+
+def _export_csv(run_folder: Path, out: Path | None) -> int:
+    from rflink.results import RunFolderError, read_run, results_csv
+
+    try:
+        table, manifest = read_run(run_folder)
+    except RunFolderError as exc:
+        print(f"cannot export: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    text = results_csv(table, str(manifest["run_id"]))
+    if out is None:
+        # Bytes, so Windows does not turn the line ends into CRLF.
+        sys.stdout.flush()
+        sys.stdout.buffer.write(text.encode("utf-8"))
+        sys.stdout.buffer.flush()
+        return EXIT_OK
+    try:
+        with out.open("x", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+    except OSError as exc:
+        print(f"cannot export: {out}: {exc.strerror or exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    return EXIT_OK
 
 
 def _pattern(args: argparse.Namespace) -> int:
@@ -298,5 +376,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _log_summary(args.scenario, args.platform)
     if args.command == "pattern":
         return _pattern(args)
+    if args.command == "run":
+        return _run(args.scenario, args.out)
+    if args.command == "export":
+        return _export_csv(args.run, args.out)
     parser.print_help()
     return EXIT_OK

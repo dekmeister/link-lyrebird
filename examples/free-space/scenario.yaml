@@ -1,0 +1,49 @@
+# Free-space variant of the design doc example scenario (section 9), runnable
+# from Stage 6 (decision 0013). Differences from the design doc example:
+# no DEM, buildings or geoid grids (terrain arrives in Stage 8 and grids are
+# third-party data), the ground station height is ellipsoidal, both antennas
+# use the parametric half-wave dipole, and the link uses free space
+# (ITU-R P.525). The log is synthetic: tests/synthetic/logs.py, a coordinated
+# turn of radius 2 km at 60 m/s and 1000 m around the station, 10 Hz, 60 s.
+schema_version: 1
+scenario:
+  name: example-flight-free-space
+  epoch_utc: 2026-01-01T00:00:00Z
+  gap_limit: 0.5 s
+  analysis_step: 1 s
+
+platforms:
+  - id: uav1
+    trajectory:
+      adapter: csv_generic
+      path: logs/uav1.csv
+      time_base: GPS
+      height_datum: WGS84_ellipsoid
+      reference_point: imu
+    antennas:
+      - id: c2_belly
+        lever_arm_body: [0.42 m, 0.00 m, 0.18 m]
+        mounting_ypr: [0 deg, 0 deg, 180 deg]
+        pattern: {parametric: half_wave_dipole}
+        polarisation: linear_z
+        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB,
+                antenna_temperature: 290 K, feeder_temperature: 290 K}
+
+  - id: gcs
+    position: {lat: -30.0 deg, lon: 140.0 deg, height: 215 m, height_datum: WGS84_ellipsoid}
+    attitude_ypr: [0 deg, 0 deg, 0 deg]
+    antennas:
+      - id: mast
+        lever_arm_body: [0 m, 0 m, -12 m]
+        mounting_ypr: [0 deg, 0 deg, 0 deg]
+        pattern: {parametric: half_wave_dipole}
+        polarisation: linear_z
+        radio: {tx_power: 10 W, feeder_loss: 2 dB}
+
+links:
+  - id: c2_uplink
+    tx: gcs/mast
+    rx: uav1/c2_belly
+    frequency: 1.35 GHz
+    propagation:
+      primary: {model: itu_p525}

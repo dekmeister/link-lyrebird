@@ -4,8 +4,9 @@ Distributions are synthetic ``.dist-info`` folders under a temporary
 directory, so each case controls exactly what metadata the guard sees.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import licence_guard as lg
 import pytest
@@ -305,9 +306,12 @@ def test_inventory_is_written_and_deterministic(tmp_path: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.req("CONV-15.1-01")
 @pytest.mark.req("CONV-12.7-05")
-def test_project_environment_passes() -> None:
+def test_project_environment_passes(core_dependency: Callable[[str], Any]) -> None:
     # The real pyproject.toml, overrides and installed environment. The build
-    # group is checked only if the freeze extra is installed.
+    # group is checked only if the freeze extra is installed. A declared core
+    # dependency that is not installed fails the guard; that blocks the stage
+    # gate (--require-reference) rather than the fast loop.
+    core_dependency("pyarrow")
     try:
         lg.metadata.distribution("pyinstaller")
         args = ["--build"]

@@ -19,9 +19,12 @@ classifiers = [
 # which fails on GPL or AGPL licences anywhere in the resolved tree.
 # Licences and reasons: docs/decisions/0005-stage-1-dependencies.md (Stage 1) and
 # docs/decisions/0007-datums-and-geoid-grids.md (pyproj, Stage 2); SciPy (Stage 3) is
-# named in design doc section 15 and recorded in docs/decisions/0009-antenna-mounting-frame.md.
+# named in design doc section 15 and recorded in docs/decisions/0009-antenna-mounting-frame.md;
+# pyarrow (Stage 6, Parquet results) is named in design doc section 15 and recorded in
+# docs/decisions/0013-run-folder-and-link-budget.md.
 dependencies = [
     "numpy>=2.0",
+    "pyarrow>=17",
     "pydantic>=2.7,<3",
     "pyproj>=3.6",
     "PyYAML>=6.0",
