@@ -10,8 +10,12 @@ import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rflink import __version__
+
+if TYPE_CHECKING:
+    from rflink.units import FloatArray
 
 EXIT_OK = 0
 EXIT_INVALID_INPUT = 1
@@ -53,6 +57,17 @@ def build_parser() -> argparse.ArgumentParser:
     position.add_argument(
         "--geoid-grid", type=Path, default=None, help="geoid grid for an orthometric datum"
     )
+    position.add_argument(
+        "--attitude-ypr",
+        default=None,
+        help="platform yaw, pitch, roll (3-2-1), e.g. --attitude-ypr=90deg,0deg,30deg",
+    )
+    position.add_argument(
+        "--lever-arm",
+        default=None,
+        help="antenna offset in body axes (x fwd, y right, z down), e.g. --lever-arm=0m,0m,-12m; "
+        "needs --attitude-ypr",
+    )
     return parser
 
 
@@ -76,6 +91,44 @@ def _validate(scenario_path: Path) -> int:
     return EXIT_OK
 
 
+def _three(text: str, dimension: object, what: str) -> tuple[float, float, float]:
+    from rflink.units import Dimension, parse_quantity
+
+    assert isinstance(dimension, Dimension)
+    parts = text.split(",")
+    if len(parts) != 3:
+        raise ValueError(f"{what} needs three comma-separated values, got {text!r}")
+    a, b, c = (parse_quantity(part, dimension) for part in parts)
+    return a, b, c
+
+
+def _antenna_offset(args: argparse.Namespace, ecef: "FloatArray") -> dict[str, object] | None:
+    """Antenna phase centre for --attitude-ypr and --lever-arm (design doc 4.5)."""
+    from rflink.geometry.antenna_frame import antenna_position_ecef
+    from rflink.geometry.attitude import Attitude
+    from rflink.geometry.frames import ecef_to_geodetic
+    from rflink.units import Dimension
+
+    if args.lever_arm is None and args.attitude_ypr is None:
+        return None
+    if args.lever_arm is None or args.attitude_ypr is None:
+        raise ValueError("--lever-arm and --attitude-ypr are used together")
+    yaw, pitch, roll = _three(args.attitude_ypr, Dimension.ANGLE, "--attitude-ypr")
+    lever = _three(args.lever_arm, Dimension.LENGTH, "--lever-arm")
+    attitude = Attitude.from_euler_ypr(yaw, pitch, roll)
+    antenna = antenna_position_ecef(ecef, attitude, lever)
+    lat, lon, h = ecef_to_geodetic(antenna)
+    return {
+        "attitude_quaternion_xyzw": [float(v) for v in attitude.quaternion_xyzw()],
+        "ecef_m": [float(v) for v in antenna],
+        "wgs84": {
+            "lat_deg": math.degrees(float(lat)),
+            "lon_deg": math.degrees(float(lon)),
+            "ellipsoidal_height_m": float(h),
+        },
+    }
+
+
 def _position(args: argparse.Namespace) -> int:
     from rflink.geometry.datum import DEFAULT_CRS, DatumError, position_converter
     from rflink.geometry.frames import geodetic_to_ecef
@@ -93,7 +146,12 @@ def _position(args: argparse.Namespace) -> int:
         print(f"cannot convert position: {exc}", file=sys.stderr)
         return EXIT_INVALID_INPUT
     ecef = geodetic_to_ecef(lat_out, lon_out, h_out)
-    result = {
+    try:
+        antenna = _antenna_offset(args, ecef)
+    except (UnitError, ValueError) as exc:
+        print(f"cannot convert position: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    result: dict[str, object] = {
         "input": {
             "crs": crs,
             "height_datum": args.height_datum,
@@ -109,6 +167,8 @@ def _position(args: argparse.Namespace) -> int:
         },
         "ecef_m": [float(v) for v in ecef],
     }
+    if antenna is not None:
+        result["antenna"] = antenna
     print(json.dumps(result, indent=2, sort_keys=True))
     return EXIT_OK
 

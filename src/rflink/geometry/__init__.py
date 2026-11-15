@@ -1,5 +1,7 @@
-"""Geometry: ellipsoid, frames, geodesics and datum handling."""
+"""Geometry: ellipsoid, frames, geodesics, datums, attitude and antenna look angles."""
 
+from rflink.geometry.antenna_frame import LookAngles, antenna_position_ecef, look_angles
+from rflink.geometry.attitude import Attitude, Mounting
 from rflink.geometry.datum import (
     DEFAULT_CRS,
     ELLIPSOIDAL,
@@ -33,12 +35,16 @@ __all__ = [
     "ELLIPSOIDAL",
     "WGS84",
     "WGS84_ELLIPSOIDAL",
+    "Attitude",
     "DatumError",
     "Ellipsoid",
     "GeodesicInverse",
     "GeoidGrid",
     "HorizontalTransform",
+    "LookAngles",
+    "Mounting",
     "PositionConverter",
+    "antenna_position_ecef",
     "ecef_to_geodetic",
     "ecef_to_ned_matrix",
     "ecef_vector_to_ned",
@@ -46,6 +52,7 @@ __all__ = [
     "geodesic_inverse",
     "geodesic_points",
     "geodetic_to_ecef",
+    "look_angles",
     "ned_vector_to_ecef",
     "position_converter",
     "range_azimuth_elevation",

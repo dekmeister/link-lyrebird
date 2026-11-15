@@ -218,3 +218,59 @@ id = "CONV-4.3-06"
 section = "4.3"
 stage = 2
 text = "`WGS84_ellipsoid` declares a height above the WGS 84 ellipsoid, and `ellipsoidal` a height above the ellipsoid of the declared CRS. Any other name is an orthometric datum, and the scenario names its geoid grid in `environment.geoid_grids`"
+
+# Stage 3: attitude, lever arms and look angles
+
+[[requirement]]
+id = "CONV-4.4-01"
+section = "4.4"
+stage = 3
+text = "Storage is a unit quaternion in Hamilton convention, component order (x, y, z, w) to match SciPy. It rotates a vector from body axes into local NED axes."
+
+[[requirement]]
+id = "CONV-4.4-02"
+section = "4.4"
+stage = 3
+text = "Euler angles appear only at the boundaries: yaw, pitch, roll in the aerospace 3-2-1 intrinsic sequence. Heading is positive clockwise from true north, pitch positive nose up, roll positive right wing down."
+
+[[requirement]]
+id = "CONV-4.4-05"
+section = "4.4"
+stage = 3
+text = "Local NED is rebuilt at each time step from the platform's current position."
+
+[[requirement]]
+id = "CONV-4.5-01"
+section = "4.5"
+stage = 3
+text = "The antenna phase centre in ECEF, from the log reference point and the lever arm"
+
+[[requirement]]
+id = "CONV-4.5-02"
+section = "4.5"
+stage = 3
+text = "The unit vector toward the other antenna, expressed in this antenna's frame for the pattern lookup"
+
+[[requirement]]
+id = "CONV-4.5-03"
+section = "4.5"
+stage = 3
+text = "Fixed sites and ground vehicles use the same chain with a static or logged attitude."
+
+[[requirement]]
+id = "CONV-5.1-02"
+section = "5.1"
+stage = 3
+text = "Pattern angles are standard spherical coordinates: theta is the polar angle from +z (0 to 180 degrees), phi is measured from +x toward +y (0 to 360 degrees)."
+
+[[requirement]]
+id = "CONV-5.1-03"
+section = "5.1"
+stage = 3
+text = "The mounting rotation (body to antenna) handles installation. A belly-mounted blade is the same pattern rotated 180 degrees in roll, not a different pattern."
+
+[[requirement]]
+id = "CONV-5.1-05"
+section = "5.1"
+stage = 3
+text = "At zero mounting the antenna frame has x forward, y left and z up (body -z). The mounting rotation is given as yaw, pitch and roll in body axes, in the same 3-2-1 sense as an attitude, followed by a 180 degree turn about the rotated x axis, so a belly-mounted antenna has mounting roll 180 degrees"
