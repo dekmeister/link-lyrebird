@@ -14,7 +14,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | Stage | Title | Status |
 | --- | --- | --- |
 | 0 | Repository, tooling and guard rails | Merged; CI pending: every check passes locally on Linux, including the frozen check against a Linux bundle; the Windows and Linux CI run waits for the GitHub repository ([0003](docs/decisions/0003-merge-before-ci.md)) |
-| 1 | Units, quantities and scenario schema | Not started |
+| 1 | Units, quantities and scenario schema | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen check |
 | 2 | Geodesy and frames | Not started |
 | 3 | Attitude, lever arms and look angles | Not started |
 | 4 | Log ingestion and timeline | Not started |
@@ -221,7 +221,8 @@ and 13:
 - `unit`: every unit in design doc section 3 parses to the correct SI value.
 - `unit`: a bare number where a unit is required is a load error.
 - `unit`: an unknown key anywhere in a scenario is a load error.
-- `unit`: summing two equal powers gives +3.0103 dB (tolerance 1e-9 dB).
+- `unit`: summing two equal powers gives +10 log10(2) = +3.0102999566 dB
+  (tolerance 1e-9 dB; "3.0103 dB" rounded).
 - `property`: dB to linear to dB round-trips within 1e-12 relative.
 - `unit`: the example scenario in the design doc loads; ten deliberately
   broken variants each fail with the expected error.

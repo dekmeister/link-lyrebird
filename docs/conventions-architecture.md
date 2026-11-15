@@ -75,6 +75,7 @@ All internal values are SI in float64, and all logarithmic values name their ref
 - Config values carry an explicit unit string (`1.35 GHz`, `25 W`). A bare number is a load error.
 - Losses are positive dB numbers. Gains are signed.
 - Powers are summed in linear watts. dB values are never averaged directly; any aggregation states whether it is linear-mean, minimum or maximum.
+- Dimensionless values (such as the k-factor) and values whose key names their unit (such as `time_percent`) are written as bare numbers. Unit symbols are case-sensitive (decision 0006).
 
 ### Time
 
@@ -375,6 +376,10 @@ links:
 
 - The file is validated against a schema before any computation. Unknown keys are errors.
 - Paths are relative to the scenario file, so a scenario folder can be moved or archived whole.
+- Paths use `/` as the separator on every platform; a backslash is a load error (decision 0006).
+- Scenario files use a strict subset of YAML: duplicate keys are errors, and only null, true and false, decimal numbers and strings are recognised, so timestamps, yes and no, and octal values stay text for the schema to check (decision 0006).
+- Timestamps are ISO 8601 in UTC and end in `Z` or `+00:00` (decision 0006).
+- A default applies only where this document states one, such as the k-factor (section 7) and the cross-polar limit (section 5) (decision 0006).
 
 ## 10. Propagation model interface
 

@@ -1,0 +1,46 @@
+schema_version: 1
+scenario:
+  name: example-flight
+  epoch_utc: 2026-01-01T00:00:00Z
+  analysis_step: 1 s
+
+environment:
+  dem: {path: data/dem.tif, vertical_datum: EGM2008, kind: DSM}
+  buildings: {path: data/buildings.gpkg, height: above_ground, dem_rule: replace}
+  k_factor: 1.3333
+
+platforms:
+  - id: uav1
+    trajectory:
+      adapter: csv_generic
+      path: logs/uav1.csv
+      time_base: GPS
+      height_datum: WGS84_ellipsoid
+      reference_point: imu
+    antennas:
+      - id: c2_belly
+        lever_arm_body: [0.42 m, 0.00 m, 0.18 m]
+        mounting_ypr: [0 deg, 0 deg, 180 deg]
+        pattern: patterns/blade.csv
+        polarisation: linear_z
+        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB}
+
+  - id: gcs
+    position: {lat: -30.0 deg, lon: 140.0 deg, height: 215 m, height_datum: AHD}
+    attitude_ypr: [0 deg, 0 deg, 0 deg]
+    antennas:
+      - id: mast
+        lever_arm_body: [0 m, 0 m, -12 m]
+        mounting_ypr: [0 deg, 0 deg, 0 deg]
+        pattern: {parametric: itu_f1336_omni, peak_gain: 6 dBi}
+        polarisation: linear_z
+        radio: {tx_power: 10 W, feeder_loss: 2 dB}
+
+links:
+  - id: c2_uplink
+    tx: gcs/mast
+    rx: uav1/c2_belly
+    frequency: 1.35 GHz
+    propagation:
+      primary: {model: itu_p528, time_percent: 50}
+      additional: [{model: itu_p526_obstacles}]
