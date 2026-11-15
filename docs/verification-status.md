@@ -27,7 +27,7 @@ Requirements: 105; verified 105, failing 0, unverified 0.
 | CONV-9.1-04 | 1 | Scenario files use a strict subset of YAML: duplicate keys are errors, and only null, true and false, decimal numbers and strings are recognised, so timestamps, yes and no, and octal values stay text for the schema to check | verified | 28 | 0 | 0 |
 | CONV-9.1-05 | 1 | Timestamps are ISO 8601 in UTC and end in `Z` or `+00:00` | verified | 10 | 0 | 0 |
 | CONV-9.1-06 | 1 | A default applies only where this document states one, such as the k-factor (section 7) and the cross-polar limit (section 5) | verified | 1 | 0 | 0 |
-| CONV-12.7-03 | 1 | The executable provides the same CLI as the Python package. | verified | 2 | 0 | 0 |
+| CONV-12.7-03 | 1 | The executable provides the same CLI as the Python package. | verified | 3 | 0 | 0 |
 | CONV-4-01 | 2 | All positions are computed in WGS 84 ECEF, all heights are ellipsoidal | verified | 3 | 0 | 0 |
 | CONV-4.1-02 | 2 | Azimuth is clockwise from true north. Elevation is positive above the local horizontal. | verified | 22 | 0 | 0 |
 | CONV-4.1-03 | 2 | Range between antennas is the straight-line ECEF distance. Ground distance and path profiles follow the WGS 84 geodesic (Karney's algorithm through PROJ). | verified | 14 | 0 | 0 |
@@ -379,6 +379,7 @@ Requirements: 105; verified 105, failing 0, unverified 0.
 
 ### CONV-12.7-03
 
+- passed: `tests/cli/test_cli_validate.py::test_output_is_utf8_whatever_the_console_code_page [linux]`
 - passed: `tests/cli/test_cli_validate.py::test_python_dash_m_validate [linux]`
 - passed: `tests/frozen/test_frozen_validate.py::test_validate_accepts_example_and_rejects_broken [linux]`
 

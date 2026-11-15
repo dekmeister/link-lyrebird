@@ -1,5 +1,6 @@
 """``lyrebird validate`` (Stage 1)."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -77,3 +78,25 @@ def test_python_dash_m_validate(folder: Path) -> None:
         )
         assert result.returncode == code, result.stderr
         assert text in getattr(result, stream)
+
+
+@pytest.mark.e2e
+@pytest.mark.req("CONV-12.7-03")
+def test_output_is_utf8_whatever_the_console_code_page(tmp_path: Path) -> None:
+    # CLAUDE.md rule 13: paths may hold any character. The first Windows CI run
+    # showed piped output using the locale code page (cp1252). PYTHONIOENCODING=ascii
+    # stands in for a code page that cannot hold these characters; before the fix
+    # the command crashed printing the path, and with cp1252 the bytes were not UTF-8.
+    folder = tmp_path / "σενάριο ü"  # Greek letters are not in cp1252
+    folder.mkdir()
+    scenario = folder / "example.yaml"
+    scenario.write_text(example_scenario_yaml(), encoding="utf-8")
+    env = {**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}
+    result = subprocess.run(
+        [sys.executable, "-m", "link_lyrebird", "validate", str(scenario)],
+        capture_output=True,
+        env=env,
+        check=False,
+    )
+    assert result.returncode == EXIT_OK, result.stderr.decode("utf-8", "replace")
+    assert "σενάριο ü" in result.stdout.decode("utf-8")
