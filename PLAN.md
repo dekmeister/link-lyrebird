@@ -638,7 +638,7 @@ Depends on the chosen visual direction from the design exploration.
 | ~~Fast-timeline rate and default gap limit~~ Resolved: fast step defaults to the slowest log's interval, gap limit required ([0010](docs/decisions/0010-timeline-and-log-ingestion.md)); analysis step from an error budget ([0011](docs/decisions/0011-analysis-step-and-aggregation.md)) | Stage 6 |
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method. Placeholder `rflink-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
-| P.528 binding approach | Stage 7 |
+| ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
 | Confirm the composite airborne-over-terrain method | Stage 8 |
 | Terrain tile format and tool | Stage 12 |
 | Visual direction | Stage 13 |

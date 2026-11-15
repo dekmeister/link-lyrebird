@@ -9,8 +9,9 @@ Rules checked when a table is built:
 
 - Every float column holds a physical quantity, and its name ends in a unit
   suffix from design doc section 3 (``rx_power_min_dbm``, ``range_at_min_m``).
-- Missing values are NaN in float columns and are stored as nulls, never as
-  zeros or sentinels. -inf is a value (a real null in a pattern), not missing.
+- Missing values are NaN in float columns and None in text columns, and are
+  stored as nulls, never as zeros or sentinels. -inf is a value (a real null
+  in a pattern), not missing.
 - ``flags`` is a list of flag names per row, sorted, empty when none apply.
 """
 

@@ -580,3 +580,89 @@ id = "CONV-13.2-01"
 section = "13.2"
 stage = 6
 text = "Every export embeds or accompanies the run identifier, so a figure in a report can be traced to its manifest."
+
+# Stage 7: propagation plugin framework and P.528
+
+[[requirement]]
+id = "CONV-6.3-01"
+section = "6.3"
+stage = 7
+text = "Several models return loss for a time percentage. The percentage and its meaning, as the model defines it, are recorded with the result."
+
+[[requirement]]
+id = "CONV-6.3-02"
+section = "6.3"
+stage = 7
+text = "A run uses one stated percentage per link (median by default)."
+
+[[requirement]]
+id = "CONV-10-01"
+section = "10"
+stage = 7
+text = "Every propagation model is a plugin that declares what it needs, where it is valid and which standard and version it implements. The core checks each call against that declaration."
+
+[[requirement]]
+id = "CONV-10.2-01"
+section = "10.2"
+stage = 7
+text = "Inside the envelope: the result is used as returned."
+
+[[requirement]]
+id = "CONV-10.2-02"
+section = "10.2"
+stage = 7
+text = "Outside the envelope: the result is computed if the model allows it, and flagged with the parameter that was out of range. The flag travels to the results, the exports and the viewer."
+
+[[requirement]]
+id = "CONV-10.2-03"
+section = "10.2"
+stage = 7
+text = "Strict mode turns any out-of-envelope call into an error. Strict mode is the default for automated test runs."
+
+[[requirement]]
+id = "CONV-10.3-01"
+section = "10.3"
+stage = 7
+text = "Each link names its models in the scenario. v1 has no automatic model selection."
+
+[[requirement]]
+id = "CONV-10.3-02"
+section = "10.3"
+stage = 7
+text = "A link has one primary model, which gives the basic transmission loss, and optional additive models."
+
+[[requirement]]
+id = "CONV-10.3-03"
+section = "10.3"
+stage = 7
+text = "Each additive model lists the primary models it may be combined with. This prevents double counting, such as adding terrain diffraction to a model that already includes it."
+
+[[requirement]]
+id = "CONV-10.4-01"
+section = "10.4"
+stage = 7
+text = "ITU-R P.525 free space | Primary, baseline | All | No | Implemented from the Recommendation"
+
+[[requirement]]
+id = "CONV-10.4-02"
+section = "10.4"
+stage = 7
+text = "ITU-R P.528-5 | Primary, air-ground and air-air | 100 MHz to 30 GHz | No (smooth Earth)"
+
+[[requirement]]
+id = "CONV-10.4-07"
+section = "10.4"
+stage = 7
+text = "Height, distance and time-percentage limits for every model are to be taken from the in-force text of each Recommendation when the plugin is written."
+
+[[requirement]]
+id = "CONV-11.2-05"
+section = "11.2"
+stage = 7
+text = "Slow terms. Path profiles and propagation models run once per analysis step, at the step's centre. A model's result enters every fast sample of the step as its excess over the free-space loss at the step's centre"
+
+[[requirement]]
+id = "CONV-14-12"
+section = "14"
+stage = 7
+text = "A wrapped reference implementation should match its own test vectors to within rounding"

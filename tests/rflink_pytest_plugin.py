@@ -186,6 +186,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "(default: $RFLINK_FROZEN_EXE).",
     )
     group.addoption(
+        "--p528-full-grid",
+        action="store_true",
+        default=False,
+        help="Also compare P.528 with every row of the ITU data tables (slow; stage gate).",
+    )
+    group.addoption(
         "--requirements",
         default=None,
         help="Requirement registry (default: <rootdir>/docs/requirements.toml).",

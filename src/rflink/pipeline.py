@@ -40,9 +40,12 @@ from rflink.antenna import GainPattern, PatternError, PatternFlag, Polarisation,
 from rflink.geometry import (
     Attitude,
     DatumError,
+    GeoidGrid,
     Mounting,
     antenna_position_ecef,
     antenna_vector_to_ecef,
+    ecef_to_geodetic,
+    geodesic_inverse,
     geodetic_to_ecef,
     look_angles,
     position_converter,
@@ -51,9 +54,16 @@ from rflink.ingest import IngestError, Trajectory, ingest_trajectory, scenario_l
 from rflink.ingest.patterns import load_pattern
 from rflink.linkbudget import NoiseModel, Radios, margin_db, received_power_dbm, snr_db
 from rflink.propagation import p525
+from rflink.propagation.model import (
+    OutOfEnvelopeError,
+    PathInputs,
+    PropagationModel,
+    check_envelope,
+)
+from rflink.propagation.registry import PlannedModel, get_model
 from rflink.results.table import Column, Kind, ResultsTable
 from rflink.scenario import Scenario
-from rflink.scenario.schema import Antenna, Link, Platform
+from rflink.scenario.schema import Antenna, Link, ModelSelection, Platform
 from rflink.timeline import resample_attitudes, resample_positions
 from rflink.timeline.grid import timeline, window_bounds
 from rflink.timeline.leapseconds import LeapSecondError, LeapSecondTable
@@ -76,6 +86,7 @@ FLAG_DESCRIPTIONS: dict[str, str] = {
     "polarisation_undefined": "a linear polarisation axis lies along the line of sight",
     "coincident_antennas": "the two antennas are at the same point",
     "empty_window": "no fast sample falls in the analysis step's window",
+    "model_not_computed": "a slow model gave no result for the step (see its flags)",
 }
 _PATTERN_FLAG_TEXT = {
     PatternFlag.OUT_OF_BAND: "the link frequency is outside the pattern's declared band",
@@ -264,17 +275,23 @@ def _timelines(scenario: Scenario, logs: dict[str, Trajectory], epoch_gps_ns: in
 
 
 def _track(
-    scenario: Scenario, platform: Platform, logs: dict[str, Trajectory], timelines: Timelines
+    scenario: Scenario,
+    platform: Platform,
+    logs: dict[str, Trajectory],
+    timelines: Timelines,
+    times_s: FloatArray | None = None,
 ) -> Track:
-    m = timelines.fast_t_s.size
+    """A platform at the fast times, or at ``times_s`` (the analysis step centres)."""
+    times = timelines.fast_t_s if times_s is None else times_s
+    m = times.size
     if platform.trajectory is not None:
         trajectory = logs[platform.id]
         assert trajectory.attitude_xyzw is not None
         ecef = resample_positions(
-            trajectory.time_s, trajectory.ecef_m, timelines.fast_t_s, timelines.gap_limit_s
+            trajectory.time_s, trajectory.ecef_m, times, timelines.gap_limit_s
         )
         attitude = resample_attitudes(
-            trajectory.time_s, trajectory.attitude_xyzw, timelines.fast_t_s, timelines.gap_limit_s
+            trajectory.time_s, trajectory.attitude_xyzw, times, timelines.gap_limit_s
         )
         return Track(platform.id, ecef, attitude)
     position = platform.position
@@ -333,17 +350,26 @@ def _radios(link: Link, tx: End, rx: End) -> Radios:
     )
 
 
-def _check_models(link: Link) -> None:
-    primary = link.propagation.primary
-    if primary.model != p525.MODEL_ID or link.propagation.additional:
-        raise RunError(
-            f"link {link.id!r}: only free space ({p525.MODEL_ID}, no additional models) can be "
-            f"run in this version; {primary.model!r} and terrain models arrive in Stages 7 to 9"
-        )
-    if primary.time_percent is not None:
-        raise RunError(
-            f"link {link.id!r}: {p525.MODEL_ID} has no time percentage; remove time_percent"
-        )
+@dataclass(frozen=True)
+class Selected:
+    """A model chosen for a link, with the scenario's selection of it."""
+
+    model: PropagationModel
+    selection: ModelSelection
+
+
+def _models(link: Link) -> list[Selected]:
+    """The link's primary model first, then its additive models (design doc 10.3)."""
+    chosen = [link.propagation.primary, *link.propagation.additional]
+    out: list[Selected] = []
+    for selection in chosen:
+        model = get_model(selection.model)  # the loader checked the identifier
+        if isinstance(model, PlannedModel):
+            raise RunError(
+                f"link {link.id!r}: model {model.id!r} is not implemented until Stage {model.stage}"
+            )
+        out.append(Selected(model, selection))
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -449,6 +475,173 @@ def fast_terms(
     return terms
 
 
+@dataclass
+class SlowTerms:
+    """Slow-model terms of one link at the analysis step centres (decision 0011).
+
+    ``excess_db`` is the slow models' loss over free space at T_k; it is added
+    to the free-space loss of every fast sample in step k. NaN where it could
+    not be computed.
+    """
+
+    loss_db: FloatArray
+    excess_db: FloatArray
+    model_free_space_loss_db: FloatArray
+    atmospheric_absorption_db: FloatArray
+    distance_m: FloatArray
+    tx_height_m: FloatArray
+    rx_height_m: FloatArray
+    mode: list[str | None]
+    flags: list[set[str]]
+
+
+def _antennas_at(
+    tx: End, rx: End, tx_track: Track, rx_track: Track
+) -> tuple[npt.NDArray[np.intp], FloatArray, FloatArray]:
+    """Indices with every input present, and the two phase centres there (ECEF)."""
+    missing = (
+        np.isnan(tx_track.ecef_m).any(axis=1)
+        | np.isnan(tx_track.attitude_xyzw).any(axis=1)
+        | np.isnan(rx_track.ecef_m).any(axis=1)
+        | np.isnan(rx_track.attitude_xyzw).any(axis=1)
+    )
+    idx = np.flatnonzero(~missing)
+    if idx.size == 0:
+        empty = np.empty((0, 3))
+        return idx, empty, empty
+    tx_att = Attitude.from_quaternion_xyzw(tx_track.attitude_xyzw[idx])
+    rx_att = Attitude.from_quaternion_xyzw(rx_track.attitude_xyzw[idx])
+    tx_ant = antenna_position_ecef(tx_track.ecef_m[idx], tx_att, tx.antenna.lever_arm_body_m)
+    rx_ant = antenna_position_ecef(rx_track.ecef_m[idx], rx_att, rx.antenna.lever_arm_body_m)
+    return idx, tx_ant, rx_ant
+
+
+def slow_terms(
+    link: Link,
+    models: list[Selected],
+    tx: End,
+    rx: End,
+    tx_track: Track,
+    rx_track: Track,
+    analysis_t_s: FloatArray,
+    geoid_grids: dict[str, Path],
+    strict: bool,
+) -> SlowTerms | None:
+    """Evaluate the slow models once per analysis step, at its centre (design doc 11.2 step 5).
+
+    Each model gets the straight-line range, the WGS 84 geodesic distance
+    between the antennas' ground points and the antenna heights in the
+    reference it asks for (ellipsoidal, or above mean sea level through the
+    selection's geoid grid). Out-of-envelope calls are flagged with the
+    model's identifier, or refused in strict mode. Returns None if the link
+    has no slow model.
+    """
+    if not any(s.model.slow for s in models):
+        return None
+    n = analysis_t_s.size
+
+    def nan() -> FloatArray:
+        return np.full(n, np.nan)
+
+    out = SlowTerms(
+        nan(), nan(), nan(), nan(), nan(), nan(), nan(), [None] * n, [set() for _ in range(n)]
+    )
+    idx, tx_ant, rx_ant = _antennas_at(tx, rx, tx_track, rx_track)
+    present = set(idx.tolist())
+    for i in range(n):
+        if i not in present:
+            out.flags[i].add("model_inputs_missing")
+    if idx.size == 0:
+        return out
+    range_m = np.linalg.norm(rx_ant - tx_ant, axis=1)
+    fsl = p525.free_space_loss_db(range_m, link.frequency_hz)
+    tx_lat, tx_lon, tx_h = ecef_to_geodetic(tx_ant)
+    rx_lat, rx_lon, rx_h = ecef_to_geodetic(rx_ant)
+    distance = geodesic_inverse(tx_lat, tx_lon, rx_lat, rx_lon).distance_m
+    out.distance_m[idx] = distance
+
+    def heights(selected: Selected) -> tuple[FloatArray, FloatArray]:
+        if selected.model.height_reference == "ellipsoidal":
+            return np.asarray(tx_h), np.asarray(rx_h)
+        datum = selected.selection.msl_datum
+        assert datum is not None  # the loader requires it for MSL models
+        grid = GeoidGrid(geoid_grids[datum], datum)
+        try:
+            return (
+                np.asarray(tx_h) - grid.undulation_m(tx_lat, tx_lon),
+                np.asarray(rx_h) - grid.undulation_m(rx_lat, rx_lon),
+            )
+        except DatumError as exc:
+            raise RunError(f"link {link.id!r}: {selected.model.id}: {exc}") from exc
+
+    total = np.array(fsl, dtype=np.float64)  # free space unless a slow primary replaces it
+    for position, selected in enumerate(models):
+        model = selected.model
+        if not model.slow:
+            continue
+        h_tx, h_rx = heights(selected)
+        if position == 0:
+            out.tx_height_m[idx], out.rx_height_m[idx] = h_tx, h_rx
+        for j, k in enumerate(idx.tolist()):
+            path = PathInputs(
+                frequency_hz=link.frequency_hz,
+                range_m=float(range_m[j]),
+                distance_m=float(distance[j]),
+                heights_m=(float(h_tx[j]), float(h_rx[j])),
+                time_percent=_time_percent(selected),
+                polarisation=selected.selection.polarisation,
+            )
+            try:
+                flags = check_envelope(model, path, strict)
+            except OutOfEnvelopeError as exc:
+                raise RunError(f"link {link.id!r}, t = {analysis_t_s[k]} s: {exc}") from exc
+            result = model.evaluate(path)
+            out.flags[k] |= {f"{model.id}_{f}" for f in flags | result.flags}
+            if position == 0:
+                total[j] = result.loss_db
+                out.mode[k] = result.mode
+                out.model_free_space_loss_db[k] = result.components_db.get(
+                    "model_free_space_loss_db", np.nan
+                )
+                out.atmospheric_absorption_db[k] = result.components_db.get(
+                    "atmospheric_absorption_db", np.nan
+                )
+            else:
+                total[j] = total[j] + result.loss_db
+    out.loss_db[idx] = total
+    out.excess_db[idx] = total - fsl
+    return out
+
+
+DEFAULT_TIME_PERCENT = 50.0
+"""Design doc 6.3: "A run uses one stated percentage per link (median by default)"."""
+
+
+def _time_percent(selected: Selected) -> float | None:
+    """The time percentage a model is run at: the scenario's, or the median by default."""
+    if "time_percent" not in selected.model.parameters.accepted:
+        return None
+    given = selected.selection.time_percent
+    return DEFAULT_TIME_PERCENT if given is None else given
+
+
+def apply_slow_terms(
+    terms: FastTerms, slow: SlowTerms, lo: npt.NDArray[np.intp], hi: npt.NDArray[np.intp]
+) -> None:
+    """Add each step's excess over free space to its fast samples (decision 0011).
+
+    L_b(t) = L_fs(t) + [L_model(T_k) - L_fs(T_k)] for every fast sample t in
+    step k's window. A missing excess makes those samples missing.
+    """
+    excess = np.full(terms.rx_power_dbm.shape, np.nan)
+    for k in range(lo.size):
+        excess[lo[k] : hi[k]] = slow.excess_db[k]
+    present = ~np.isnan(terms.rx_power_dbm)
+    terms.basic_loss_db = terms.basic_loss_db + excess
+    terms.rx_power_dbm = terms.rx_power_dbm - excess
+    terms.reasons["model_not_computed"] = present & np.isnan(excess)
+
+
 # Terms stored for the worst and best samples, as (column stem, unit suffix, FastTerms field).
 _SAMPLE_TERMS = (
     ("range", "m", "range_m"),
@@ -478,6 +671,7 @@ def aggregate_link(
     timelines: Timelines,
     constant_flags: frozenset[str],
     row_flags: Callable[[FloatArray], list[set[str]]],
+    slow: SlowTerms | None = None,
 ) -> LinkRows:
     """Worst, linear-mean and best per analysis step from per-sample sums (decision 0011)."""
     fast_t, analysis_t = timelines.fast_t_s, timelines.analysis_t_s
@@ -536,6 +730,14 @@ def aggregate_link(
     values["tx_power_dbm"] = const(radios.tx_power_dbm)
     values["tx_feeder_loss_db"] = const(radios.tx_feeder_loss_db)
     values["rx_feeder_loss_db"] = const(radios.rx_feeder_loss_db)
+    # Slow-model terms at the step centre (null when the link has no slow model).
+    for name, attr in _SLOW_COLUMNS:
+        values[name] = const(None) if slow is None else getattr(slow, attr).copy()
+    modes = np.array([None] * n if slow is None else slow.mode, dtype=object)
+    values["propagation_mode"] = modes
+    if slow is not None:
+        for i in range(n):
+            flags[i] |= slow.flags[i]
     for label, where in (("min", at_min), ("max", at_max)):
         values[f"time_at_{label}_s"] = pick(fast_t, where)
         for stem, unit, attr in _SAMPLE_TERMS:
@@ -543,6 +745,17 @@ def aggregate_link(
     flag_rows = tuple(tuple(sorted(constant_flags | row)) for row in flags)
     return LinkRows(values, flag_rows)
 
+
+# Slow-model columns, as (column, SlowTerms field).
+_SLOW_COLUMNS = (
+    ("model_loss_db", "loss_db"),
+    ("model_excess_db", "excess_db"),
+    ("model_free_space_loss_db", "model_free_space_loss_db"),
+    ("atmospheric_absorption_db", "atmospheric_absorption_db"),
+    ("model_distance_m", "distance_m"),
+    ("model_tx_height_m", "tx_height_m"),
+    ("model_rx_height_m", "rx_height_m"),
+)
 
 # Column order and descriptions of the results file (design doc 13.1).
 _COLUMN_DOCS: dict[str, str] = {
@@ -564,6 +777,15 @@ _COLUMN_DOCS: dict[str, str] = {
     "tx_power_dbm": "transmitter output power",
     "tx_feeder_loss_db": "transmit feeder loss",
     "rx_feeder_loss_db": "receive feeder loss",
+    "model_loss_db": "slow models' basic transmission loss at the step centre T_k",
+    "model_excess_db": "slow models' loss over free space at T_k, added to every fast sample "
+    "of the step (decision 0011)",
+    "model_free_space_loss_db": "the primary model's own free-space loss at T_k",
+    "atmospheric_absorption_db": "the primary model's atmospheric absorption at T_k",
+    "model_distance_m": "WGS 84 geodesic distance between the antennas' ground points at T_k",
+    "model_tx_height_m": "transmit antenna height in the primary model's height reference at T_k",
+    "model_rx_height_m": "receive antenna height in the primary model's height reference at T_k",
+    "propagation_mode": "the primary model's propagation mode at T_k",
     "time_at_min_s": "time of the worst sample",
     "time_at_max_s": "time of the best sample",
 }
@@ -592,6 +814,8 @@ _ORDER = [
     "tx_power_dbm",
     "tx_feeder_loss_db",
     "rx_feeder_loss_db",
+    *(name for name, _ in _SLOW_COLUMNS),
+    "propagation_mode",
 ]
 for _label in ("min", "max"):
     _ORDER.append(f"time_at_{_label}_s")
@@ -607,6 +831,8 @@ def _table(link_id: str, rows: LinkRows) -> ResultsTable:
         doc = _COLUMN_DOCS[name]
         if name == "link_id":
             columns.append(Column(name, Kind.STRING, np.array([link_id] * n, dtype=object), doc))
+        elif name == "propagation_mode":
+            columns.append(Column(name, Kind.STRING, rows.values[name], doc))
         elif name == "flags":
             columns.append(Column(name, Kind.FLAGS, rows.flags, doc))
         elif name in ("step", "samples"):
@@ -619,6 +845,38 @@ def _table(link_id: str, rows: LinkRows) -> ResultsTable:
 # --------------------------------------------------------------------------
 # The run
 # --------------------------------------------------------------------------
+
+
+def _model_flag_texts(flags: set[str]) -> dict[str, str]:
+    """Descriptions of the model flags that occurred, for the manifest."""
+    texts = {
+        "out_of_envelope_frequency": "frequency outside the model's validity envelope",
+        "out_of_envelope_height": "an antenna height outside the model's validity envelope",
+        "out_of_envelope_distance": "distance outside the model's validity envelope",
+        "out_of_envelope_time_percent": "time percentage outside the model's validity envelope",
+        "p528_not_computed": "the P.528 reference implementation refused the inputs",
+        "p528_missing_input": "a P.528 input was missing",
+        "p528_warning_diffraction_troposcatter": "P.528 warning: the diffraction and "
+        "troposcatter models may not be consistent (WARNING__DFRAC_TROPO_REGION)",
+        "p528_warning_height_limit": "P.528 warning: a terminal is above the 20 km limit of the "
+        "Recommendation; informative only (WARNING__HEIGHT_LIMIT_H_1/2)",
+    }
+    out: dict[str, str] = {}
+    for flag in flags:
+        if flag == "model_inputs_missing":
+            out[flag] = "an antenna position or attitude is missing at the step centre"
+            continue
+        model_id, _, rest = flag.partition("_out_of_envelope_")
+        if rest:
+            out[flag] = f"{model_id}: {texts['out_of_envelope_' + rest]}"
+            continue
+        for key, text in texts.items():
+            if flag.endswith(key):
+                out[flag] = f"{flag[: -len(key) - 1]}: {text}"
+                break
+        else:
+            out[flag] = flag
+    return out
 
 
 @dataclass(frozen=True)
@@ -668,11 +926,45 @@ def _pattern_info(pattern: GainPattern) -> dict[str, object]:
     }
 
 
-def compute_run(scenario: Scenario) -> RunOutput:
-    """Compute every link of a scenario (see the module docstring)."""
+def _selection_record(selected: Selected) -> dict[str, object]:
+    model, selection = selected.model, selected.selection
+    takes_percent = "time_percent" in model.parameters.accepted
+    return {
+        "model": model.id,
+        "standard": model.standard,
+        "implementation": model.implementation,
+        "time_percent": _time_percent(selected),
+        "time_percent_source": None
+        if not takes_percent
+        else "scenario"
+        if selection.time_percent is not None
+        else "default: the median (design doc 6.3)",
+        "polarisation": selection.polarisation,
+        "msl_datum": selection.msl_datum,
+        "height_reference": model.height_reference,
+        "envelope_source": model.envelope.source,
+        "rate": "slow: once per analysis step at its centre, applied as the excess over "
+        "free space (decision 0011)"
+        if model.slow
+        else "fast (decision 0011)",
+    }
+
+
+def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
+    """Compute every link of a scenario (see the module docstring).
+
+    ``strict``: refuse any model call outside its validity envelope instead
+    of flagging it (design doc 10.2; the default for automated test runs).
+    """
     doc = scenario.document
-    for link in doc.links:
-        _check_models(link)
+    link_models = {link.id: _models(link) for link in doc.links}
+    slow_links = [lid for lid, chosen in link_models.items() if any(s.model.slow for s in chosen)]
+    if slow_links and doc.scenario.analysis_step_s is None:
+        raise RunError(
+            f"link {slow_links[0]!r} uses a slow model, which needs scenario.analysis_step: "
+            "the error-budget default for slow terms arrives with terrain in Stage 8 "
+            "(decisions 0011, 0014)"
+        )
     try:
         table = scenario_leap_seconds(scenario)
         epoch_gps_ns = datetime_to_gps_ns(doc.scenario.epoch_utc, table)
@@ -682,6 +974,16 @@ def compute_run(scenario: Scenario) -> RunOutput:
     logs = _ingest(scenario, on_links, table, epoch_gps_ns)
     timelines = _timelines(scenario, logs, epoch_gps_ns)
     tracks = {pid: _track(scenario, _platform(scenario, pid), logs, timelines) for pid in on_links}
+    slow_tracks = (
+        {
+            pid: _track(scenario, _platform(scenario, pid), logs, timelines, timelines.analysis_t_s)
+            for pid in on_links
+        }
+        if slow_links
+        else {}
+    )
+    lo, hi = window_bounds(timelines.fast_t_s, timelines.analysis_t_s, timelines.analysis_step_s)
+    model_flags: set[str] = set()
     patterns: dict[str, GainPattern] = {}
     expiry_ns = table.expiry_gps_ns()
     assumption_used = table.assume_none_after_expiry and (
@@ -710,7 +1012,25 @@ def compute_run(scenario: Scenario) -> RunOutput:
             {f"tx_{f.value}" for f in tx.pattern.flags(link.frequency_hz)}
             | {f"rx_{f.value}" for f in rx.pattern.flags(link.frequency_hz)}
         )
-        rows = aggregate_link(terms, radios, timelines, constant, row_flags)
+        chosen = link_models[link.id]
+        slow = None
+        if link.id in slow_links:
+            slow = slow_terms(
+                link,
+                chosen,
+                tx,
+                rx,
+                slow_tracks[tx.platform_id],
+                slow_tracks[rx.platform_id],
+                timelines.analysis_t_s,
+                dict(doc.environment.geoid_grids),
+                strict,
+            )
+            assert slow is not None
+            apply_slow_terms(terms, slow, lo, hi)
+            for step_flags in slow.flags:
+                model_flags |= step_flags
+        rows = aggregate_link(terms, radios, timelines, constant, row_flags, slow)
         tables.append(_table(link.id, rows))
         link_records.append(
             {
@@ -732,14 +1052,9 @@ def compute_run(scenario: Scenario) -> RunOutput:
                     tx.antenna.cross_polar_limit_db, rx.antenna.cross_polar_limit_db
                 ),
                 "propagation": {
-                    "primary": {
-                        "model": p525.MODEL_ID,
-                        "standard": p525.STANDARD,
-                        "implementation": p525.IMPLEMENTATION,
-                        "time_percent": None,
-                        "rate": "fast (decision 0011)",
-                    },
-                    "additional": [],
+                    "primary": _selection_record(chosen[0]),
+                    "additional": [_selection_record(s) for s in chosen[1:]],
+                    "strict": strict,
                 },
                 "tx_pattern": _pattern_info(tx.pattern),
                 "rx_pattern": _pattern_info(rx.pattern),
@@ -801,7 +1116,7 @@ def compute_run(scenario: Scenario) -> RunOutput:
             for pid in on_links
         ],
         "links": link_records,
-        "flags": dict(sorted(FLAG_DESCRIPTIONS.items())),
+        "flags": dict(sorted({**FLAG_DESCRIPTIONS, **_model_flag_texts(model_flags)}.items())),
         "columns": {c.name: c.description for c in results.columns},
     }
     return RunOutput(results, manifest, run_id)

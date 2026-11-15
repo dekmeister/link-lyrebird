@@ -98,7 +98,7 @@ That follows decision 0010's rule as written.
 - The manifest holds the wall-clock run time (design doc 13.1). It is the
   only non-deterministic value, and it is not in the results file.
 
-### Free space: P.525 version not confirmed
+### Free space: P.525 version not confirmed (since resolved: P.525-5 eq. (5), decision 0014)
 
 Free-space loss is the closed form 20 log10(4 pi d f / c), derived from first
 principles in `propagation/p525.py`. ITU-R P.525 states this loss, but the

@@ -4,3 +4,5 @@
 *.parquet binary
 *.tif binary
 *.gpkg binary
+# Vendored third-party source is kept byte for byte as published.
+third_party/** -text

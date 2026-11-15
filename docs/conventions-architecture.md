@@ -388,7 +388,7 @@ links:
     rx: uav1/c2_belly
     frequency: 1.35 GHz
     propagation:
-      primary: {model: itu_p528, time_percent: 50}
+      primary: {model: itu_p528, time_percent: 50, polarisation: vertical, msl_datum: EGM2008}
       additional: [{model: itu_p526_obstacles}]
 ```
 
@@ -453,6 +453,7 @@ class ModelResult:
 - Frequency ranges for P.528 and ITM are as stated by NTIA. Height, distance and time-percentage limits for every model are to be taken from the in-force text of each Recommendation when the plugin is written.
 - Deferred: ITU-R P.452, P.2108 clutter, P.533 HF skywave and P.368 groundwave. ITU-R P.1812 is excluded for airborne terminals because its scope does not cover air-ground paths.
 - Known gap: no standard model covers an airborne terminal over specific terrain. v1 addresses it with P.528 plus line-of-sight masking and P.526 diffraction, flagged as a composite method.
+- P.528 runs the NTIA v5.1 reference code, vendored with one correction, through ctypes. Its selection names `polarisation` and an `msl_datum` with a geoid grid, the time percentage defaults to the median, and its envelope is that of the P.528-5 text (decision 0014).
 
 ## 11. Computation pipeline, decimation and performance
 
