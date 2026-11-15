@@ -372,3 +372,95 @@ id = "CONV-11.2-10"
 section = "11.2"
 stage = 4
 text = "Analysis step k aggregates the fast samples in the half-open window [T_k - step/2, T_k + step/2); a step whose window is empty or holds a missing sample has no aggregate"
+
+# Stage 5: antenna patterns and polarisation
+
+[[requirement]]
+id = "CONV-5-01"
+section = "5"
+stage = 5
+text = "Every antenna is a phase-centre position, a mounting rotation, a gain pattern on a sphere and a nominal polarisation."
+
+[[requirement]]
+id = "CONV-5-02"
+section = "5"
+stage = 5
+text = "All pattern formats are converted to one internal grid at import."
+
+[[requirement]]
+id = "CONV-5.1-04"
+section = "5.1"
+stage = 5
+text = "Import adapters map each file format's native angle definitions onto theta and phi. Each adapter has a test with a known asymmetric pattern."
+
+[[requirement]]
+id = "CONV-5.2-01"
+section = "5.2"
+stage = 5
+text = "Patterns store absolute gain in dBi on a regular theta-phi grid."
+
+[[requirement]]
+id = "CONV-5.2-02"
+section = "5.2"
+stage = 5
+text = "Each pattern declares whether it is directivity, gain or realised gain, so efficiency and mismatch losses are counted once."
+
+[[requirement]]
+id = "CONV-5.2-03"
+section = "5.2"
+stage = 5
+text = "Lookup is bilinear interpolation of dB values over theta and phi. A grid coarser than a set limit raises a warning."
+
+[[requirement]]
+id = "CONV-5.2-04"
+section = "5.2"
+stage = 5
+text = "Patterns are tagged with frequency. Using a pattern outside a declared band around its frequency raises a warning."
+
+[[requirement]]
+id = "CONV-5.2-05"
+section = "5.2"
+stage = 5
+text = "Each pattern records its provenance: datasheet, measured in isolation, or measured or simulated as installed."
+
+[[requirement]]
+id = "CONV-5.3-01"
+section = "5.3"
+stage = 5
+text = "Full 3D grid (CSV, NSMA, simulation exports) | Preferred; used as supplied"
+
+[[requirement]]
+id = "CONV-5.3-02"
+section = "5.3"
+stage = 5
+text = "Reconstructed to 3D by a named method; flagged as an approximation, least accurate away from the principal planes"
+
+[[requirement]]
+id = "CONV-5.3-03"
+section = "5.3"
+stage = 5
+text = "Parametric | Isotropic, ideal dipole"
+
+[[requirement]]
+id = "CONV-5.4-01"
+section = "5.4"
+stage = 5
+text = "v1 models nominal polarisation only: linear with a reference direction in the antenna frame, or right- or left-hand circular (IEEE handedness, defined looking along the direction of propagation)."
+
+[[requirement]]
+id = "CONV-5.4-02"
+section = "5.4"
+stage = 5
+text = "At each time step both polarisation vectors are rotated through the attitude chain and projected onto the plane perpendicular to the line of sight."
+
+[[requirement]]
+id = "CONV-5.4-03"
+section = "5.4"
+stage = 5
+text = "The loss is capped at a configurable cross-polar discrimination per antenna (default 20 dB), because real antennas are never perfectly polarised and an uncapped model predicts unrealistic nulls."
+
+[[requirement]]
+id = "CONV-5.4-04"
+section = "5.4"
+stage = 5
+text = "Full complex patterns (separate theta and phi field components with phase) are a later extension. The pattern data structure reserves space for them."

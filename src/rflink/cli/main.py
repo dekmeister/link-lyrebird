@@ -78,7 +78,65 @@ def build_parser() -> argparse.ArgumentParser:
         help="antenna offset in body axes (x fwd, y right, z down), e.g. --lever-arm=0m,0m,-12m; "
         "needs --attitude-ypr",
     )
+    pattern = commands.add_parser(
+        "pattern",
+        help="read an antenna pattern file and look up its gain",
+        description="Read a pattern file (rflink grid-3d or two-cut CSV) as a run would, print "
+        "its metadata, and look up the gain at the given pattern angles (theta from the "
+        "antenna's +z axis, phi from +x toward +y). The file is not modified.",
+    )
+    pattern.add_argument("file", type=Path, help="pattern file")
+    pattern.add_argument("--theta", action="append", default=[], help="e.g. --theta=60deg")
+    pattern.add_argument("--phi", action="append", default=[], help="e.g. --phi=45deg")
+    pattern.add_argument(
+        "--frequency", default=None, help="link frequency for the band check, e.g. 1.35GHz"
+    )
     return parser
+
+
+def _pattern(args: argparse.Namespace) -> int:
+    from rflink.antenna import PatternError
+    from rflink.ingest.patterns import read_pattern_file
+    from rflink.units import Dimension, UnitError, parse_quantity
+
+    try:
+        if len(args.theta) != len(args.phi):
+            raise ValueError("give --theta and --phi the same number of times")
+        theta = [parse_quantity(v, Dimension.ANGLE) for v in args.theta]
+        phi = [parse_quantity(v, Dimension.ANGLE) for v in args.phi]
+        frequency = (
+            None if args.frequency is None else parse_quantity(args.frequency, Dimension.FREQUENCY)
+        )
+        grid = read_pattern_file(args.file)
+        gains = [float(g) for g in grid.gain_dbi(theta, phi)] if theta else []
+    except (UnitError, ValueError) as exc:
+        # PatternError is a ValueError.
+        kind = "pattern" if isinstance(exc, PatternError) else "argument"
+        print(f"cannot read {kind}: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    info = grid.info
+    result: dict[str, object] = {
+        "file": str(args.file),
+        "sha256": info.sha256,
+        "quantity": info.quantity.value,
+        "provenance": info.provenance.value,
+        "frequency_hz": info.frequency_hz,
+        "band_hz": None if info.band is None else [info.band.low_hz, info.band.high_hz],
+        "approximation": info.approximation,
+        "grid": {
+            "theta_points": int(grid.theta_rad.size),
+            "phi_points": int(grid.phi_rad.size),
+            "coarse": grid.coarse,
+        },
+        "lookups": [
+            {"theta_deg": math.degrees(t), "phi_deg": math.degrees(p), "gain_dbi": g}
+            for t, p, g in zip(theta, phi, gains, strict=True)
+        ],
+    }
+    if frequency is not None:
+        result["flags"] = sorted(flag.value for flag in grid.flags(frequency))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return EXIT_OK
 
 
 def _validate(scenario_path: Path) -> int:
@@ -238,5 +296,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _position(args)
     if args.command == "log-summary":
         return _log_summary(args.scenario, args.platform)
+    if args.command == "pattern":
+        return _pattern(args)
     parser.print_help()
     return EXIT_OK

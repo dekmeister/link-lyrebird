@@ -101,3 +101,22 @@ def look_angles(
     phi = np.where(horizontal > 0.0, wrap_two_pi(np.arctan2(y, x)), 0.0)
     phi = np.where(np.isnan(theta), np.nan, phi)
     return LookAngles(unit_antenna=unit_ant, theta_rad=theta, phi_rad=phi)
+
+
+def antenna_vector_to_ecef(
+    vector_antenna: npt.ArrayLike,
+    reference_ecef_m: npt.ArrayLike,
+    attitude: Attitude,
+    mounting: Mounting,
+    ellipsoid: Ellipsoid = WGS84,
+) -> FloatArray:
+    """Express a direction given in the antenna frame in ECEF axes, shape (3,) or (N, 3).
+
+    The chain is the reverse of :func:`look_angles`:
+    v_ecef = R_ned->ecef R_body->ned R_ant->body v_ant, with local NED at the
+    platform reference point. Used to carry a linear polarisation's reference
+    axis into the common frame (design doc 5.4).
+    """
+    lat, lon, _ = ecef_to_geodetic(np.asarray(reference_ecef_m, dtype=np.float64), ellipsoid)
+    vector_body = mounting.to_body(np.asarray(vector_antenna, dtype=np.float64))
+    return ned_vector_to_ecef(attitude.body_to_ned(vector_body), lat, lon)
