@@ -37,7 +37,7 @@ from enum import Enum
 import numpy as np
 import numpy.typing as npt
 
-from rflink.timeline.leapseconds import gps_minus_utc_s, is_leap_second_day
+from rflink.timeline.leapseconds import BUILT_IN, LeapSecondTable
 
 IntArray = npt.NDArray[np.int64]
 FloatArray = npt.NDArray[np.float64]
@@ -98,7 +98,16 @@ def _calendar_ns(
     return day, seconds * NS_PER_S + frac_ns
 
 
-def utc_to_gps_ns(y: int, mo: int, d: int, h: int, mi: int, s: int, frac_ns: int = 0) -> int:
+def utc_to_gps_ns(
+    y: int,
+    mo: int,
+    d: int,
+    h: int,
+    mi: int,
+    s: int,
+    frac_ns: int = 0,
+    leap_seconds: LeapSecondTable = BUILT_IN,
+) -> int:
     """GPS nanoseconds of a UTC calendar instant.
 
     gps = (UTC label counted from the GPS epoch) + (GPS - UTC on that day).
@@ -106,10 +115,10 @@ def utc_to_gps_ns(y: int, mo: int, d: int, h: int, mi: int, s: int, frac_ns: int
     midnight while the day's offset is still the old one, so the instant falls
     one second before the next day's 00:00:00, as it should.
     """
-    if s == 60 and not (h == 23 and mi == 59 and is_leap_second_day(date(y, mo, d))):
+    if s == 60 and not (h == 23 and mi == 59 and leap_seconds.is_leap_second_day(date(y, mo, d))):
         raise TimestampError(f"{y:04d}-{mo:02d}-{d:02d}T{h:02d}:{mi:02d}:60 is not a leap second")
     day, label_ns = _calendar_ns(y, mo, d, h, mi, s, frac_ns)
-    return label_ns + gps_minus_utc_s(day) * NS_PER_S
+    return label_ns + leap_seconds.gps_minus_utc_s(day) * NS_PER_S
 
 
 def gps_label_to_gps_ns(y: int, mo: int, d: int, h: int, mi: int, s: int, frac_ns: int = 0) -> int:
@@ -119,7 +128,7 @@ def gps_label_to_gps_ns(y: int, mo: int, d: int, h: int, mi: int, s: int, frac_n
     return _calendar_ns(y, mo, d, h, mi, s, frac_ns)[1]
 
 
-def datetime_to_gps_ns(instant: datetime) -> int:
+def datetime_to_gps_ns(instant: datetime, leap_seconds: LeapSecondTable = BUILT_IN) -> int:
     """GPS nanoseconds of a timezone-aware UTC datetime (for example a scenario epoch)."""
     if instant.tzinfo is None or instant.utcoffset() != UTC.utcoffset(None):
         raise TimestampError(f"expected a UTC datetime, got {instant!r}")
@@ -131,18 +140,19 @@ def datetime_to_gps_ns(instant: datetime) -> int:
         instant.minute,
         instant.second,
         instant.microsecond * 1000,
+        leap_seconds,
     )
 
 
-def unix_seconds_to_gps_ns(unix_ns: int) -> int:
+def unix_seconds_to_gps_ns(unix_ns: int, leap_seconds: LeapSecondTable = BUILT_IN) -> int:
     """GPS nanoseconds of a Unix (POSIX) time, given in nanoseconds since 1970-01-01."""
     days, rem_ns = divmod(unix_ns, SECONDS_PER_DAY * NS_PER_S)
     day = date.fromordinal(_UNIX_EPOCH_ORDINAL + days)
     label_ns = (day.toordinal() - _GPS_EPOCH_ORDINAL) * SECONDS_PER_DAY * NS_PER_S + rem_ns
-    return label_ns + gps_minus_utc_s(day) * NS_PER_S
+    return label_ns + leap_seconds.gps_minus_utc_s(day) * NS_PER_S
 
 
-def parse_iso(text: str, base: TimeBase) -> int:
+def parse_iso(text: str, base: TimeBase, leap_seconds: LeapSecondTable = BUILT_IN) -> int:
     """GPS nanoseconds of an ISO 8601 label in a UTC or GPS time base."""
     match = _ISO.match(text)
     if match is None:
@@ -151,7 +161,7 @@ def parse_iso(text: str, base: TimeBase) -> int:
     frac = match["f"] or ""
     frac_ns = int(frac.ljust(9, "0")) if frac else 0
     if base is TimeBase.UTC:
-        return utc_to_gps_ns(y, mo, d, h, mi, sec, frac_ns)
+        return utc_to_gps_ns(y, mo, d, h, mi, sec, frac_ns, leap_seconds)
     if base is TimeBase.GPS:
         if match["zone"]:
             raise TimestampError(
@@ -169,6 +179,7 @@ def parse_log_times(
     weeks: Sequence[str] | None = None,
     boot_epoch_gps_ns: int | None = None,
     clock_offset_ns: int = 0,
+    leap_seconds: LeapSecondTable = BUILT_IN,
 ) -> IntArray:
     """Convert a column of log timestamps to GPS nanoseconds.
 
@@ -189,7 +200,7 @@ def parse_log_times(
     for row, text in enumerate(values):
         try:
             if time_format is TimeFormat.ISO8601:
-                ns = parse_iso(text, base)
+                ns = parse_iso(text, base, leap_seconds)
             elif time_format is TimeFormat.GPS_WEEK_SECONDS:
                 assert weeks is not None
                 week_text = weeks[row].strip()
@@ -199,7 +210,7 @@ def parse_log_times(
             else:
                 seconds_ns = decimal_seconds_to_ns(text)
                 if base is TimeBase.UTC:
-                    ns = unix_seconds_to_gps_ns(seconds_ns)
+                    ns = unix_seconds_to_gps_ns(seconds_ns, leap_seconds)
                 elif base is TimeBase.GPS:
                     ns = seconds_ns
                 else:

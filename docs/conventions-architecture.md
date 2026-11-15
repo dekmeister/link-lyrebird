@@ -242,6 +242,7 @@ N = 10 \log_{10}\!\left(\frac{k\, T_{sys}\, B}{1\ \text{mW}}\right), \qquad SNR 
 - Lower-case l\_rx and f are the linear feeder loss and receiver noise factor. T\_0 is 290 K, T\_phys is the feeder's physical temperature, B is the receiver noise bandwidth. N is in dBm, so the reference power is 1 mW.
 - T\_a is the antenna noise temperature. External noise from ITU-R P.372 is the intended source, because man-made and galactic noise often dominate receiver noise at VHF and below.
 - A simpler mode is also supported: margin as P\_r minus a declared receiver sensitivity.
+- T\_a, and T\_phys when the feeder has loss, have no default: a receiver in SNR mode declares them (decision 0013).
 
 ### Statistical results
 
@@ -344,6 +345,7 @@ schema_version: 1
 scenario:
   name: example-flight
   epoch_utc: 2026-01-01T00:00:00Z
+  gap_limit: 2 s
   analysis_step: 1 s
 
 environment:
@@ -366,7 +368,8 @@ platforms:
         mounting_ypr: [0 deg, 0 deg, 180 deg]
         pattern: patterns/blade.csv
         polarisation: linear_z
-        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB}
+        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB,
+                antenna_temperature: 290 K, feeder_temperature: 290 K}
 
   - id: gcs
     position: {lat: -30.0 deg, lon: 140.0 deg, height: 215 m, height_datum: AHD}
@@ -395,6 +398,7 @@ links:
 - Scenario files use a strict subset of YAML: duplicate keys are errors, and only null, true and false, decimal numbers and strings are recognised, so timestamps, yes and no, and octal values stay text for the schema to check (decision 0006).
 - Timestamps are ISO 8601 in UTC and end in `Z` or `+00:00` (decision 0006).
 - A default applies only where this document states one, such as the k-factor (section 7) and the cross-polar limit (section 5) (decision 0006).
+- The scenario block gives the gap limit (required), and may give the fast step, the analysis step and the leap-second options; their defaults are in decisions 0010, 0011 and 0013.
 
 ## 10. Propagation model interface
 
@@ -554,6 +558,7 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 - Missing values are nulls, never zeros or sentinel numbers.
 - The manifest is a JSON file holding the scenario file as run, a SHA-256 hash of every input file, the software version, each model's standard and implementation version, and the run time.
 - A run is immutable. Changing anything produces a new run.
+- The run folder holds `results.parquet` and `manifest.json`. The worst and best rows store the terms of the sample where each occurred, in columns named `_at_min` and `_at_max`. A row's flags are a list of names that the manifest explains, and the run identifier is derived from the hashes of the inputs and the software versions (decision 0013).
 
 ### Exports
 

@@ -46,6 +46,7 @@ from rflink.geometry.frames import geodetic_to_ecef
 from rflink.ingest.trajectory import FloatArray, IngestError, Trajectory, read_raw
 from rflink.scenario.schema import AngleColumn, Columns, LengthColumn, TimeColumn
 from rflink.scenario.schema import Trajectory as TrajectoryConfig
+from rflink.timeline.leapseconds import BUILT_IN, LeapSecondError, LeapSecondTable
 from rflink.timeline.timebase import (
     TimeBase,
     TimeFormat,
@@ -166,6 +167,7 @@ def read_csv_trajectory(
     platform_id: str,
     epoch_gps_ns: int,
     geoid_grids: Mapping[str, Path],
+    leap_seconds: LeapSecondTable = BUILT_IN,
 ) -> Trajectory:
     """Read a generic CSV log into a :class:`Trajectory` (see the module docstring)."""
     path = config.path
@@ -185,7 +187,9 @@ def read_csv_trajectory(
     offset_ns = 0
     if config.clock_offset_s is not None:
         offset_ns = decimal_seconds_to_ns(repr(config.clock_offset_s))
-    boot_ns = datetime_to_gps_ns(config.boot_epoch_utc) if config.boot_epoch_utc else None
+    boot_ns = (
+        datetime_to_gps_ns(config.boot_epoch_utc, leap_seconds) if config.boot_epoch_utc else None
+    )
     try:
         gps_ns = parse_log_times(
             times,
@@ -194,8 +198,9 @@ def read_csv_trajectory(
             weeks=weeks,
             boot_epoch_gps_ns=boot_ns,
             clock_offset_ns=offset_ns,
+            leap_seconds=leap_seconds,
         )
-    except TimestampError as exc:
+    except (TimestampError, LeapSecondError) as exc:
         message = str(exc)
         if message.startswith("row "):
             row_text, _, rest = message.partition(": ")
@@ -239,6 +244,14 @@ def read_csv_trajectory(
         "magnetic_declination_rad": config.magnetic_declination_rad,
         "reference_point": config.reference_point,
         "columns_declared": config.columns is not None,
+        "leap_seconds": leap_seconds.describe(),
+        # True if a UTC conversion in this log relied on the opt-in assumption
+        # that no leap second was added after the table's expiry (decision 0010).
+        "leap_second_assumption_used": bool(
+            config.time_base != "GPS"
+            and gps_ns.size
+            and leap_seconds.assumed_after(int(gps_ns.max()))
+        ),
         "rows": len(rows),
     }
     return Trajectory(

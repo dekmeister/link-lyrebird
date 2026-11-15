@@ -464,3 +464,119 @@ id = "CONV-5.4-04"
 section = "5.4"
 stage = 5
 text = "Full complex patterns (separate theta and phi field components with phase) are a later extension. The pattern data structure reserves space for them."
+
+# Stage 6: headless vertical slice
+
+[[requirement]]
+id = "CONV-3.2-06"
+section = "3.2"
+stage = 6
+text = "A UTC instant on or after the expiry is refused unless the scenario names a newer IERS `leap-seconds.list` or opts in to assuming that no leap second was added after the expiry; that assumption is recorded and every result that depends on it is flagged"
+
+[[requirement]]
+id = "CONV-2-05"
+section = "2"
+stage = 6
+text = "Runs are reproducible. The scenario file, the input data hashes and the software version fully determine the results, and each run records all three."
+
+[[requirement]]
+id = "CONV-6-01"
+section = "6"
+stage = 6
+text = "A link is one direction, from one transmit antenna to one receive antenna."
+
+[[requirement]]
+id = "CONV-6-02"
+section = "6"
+stage = 6
+text = "Every term below is stored for every time step, so any result can be audited back to its inputs."
+
+[[requirement]]
+id = "CONV-6.1-01"
+section = "6.1"
+stage = 6
+text = "L_b is the sum of the terms the selected propagation models return: free-space loss plus diffraction, atmospheric and any other components. The components are stored separately."
+
+[[requirement]]
+id = "CONV-6.2-01"
+section = "6.2"
+stage = 6
+text = "Noise is referred to the receive antenna terminals, so the feeder loss is not counted twice"
+
+[[requirement]]
+id = "CONV-6.2-02"
+section = "6.2"
+stage = 6
+text = "Lower-case l_rx and f are the linear feeder loss and receiver noise factor. T_0 is 290 K, T_phys is the feeder's physical temperature, B is the receiver noise bandwidth. N is in dBm, so the reference power is 1 mW."
+
+[[requirement]]
+id = "CONV-6.2-04"
+section = "6.2"
+stage = 6
+text = "A simpler mode is also supported: margin as P_r minus a declared receiver sensitivity."
+
+[[requirement]]
+id = "CONV-11.2-03"
+section = "11.2"
+stage = 6
+text = "Fast geometry. Antenna positions, look angles, antenna gains and polarisation loss are computed at the fast rate. So is free-space loss, which is cheap and changes quickly at short range"
+
+[[requirement]]
+id = "CONV-11.2-04"
+section = "11.2"
+stage = 6
+text = "Analysis timeline. A coarser analysis step is defined. The scenario may set it; otherwise it is the largest step that keeps the error in the slow terms within 0.5 dB, and never finer than the fast step"
+
+[[requirement]]
+id = "CONV-11.2-07"
+section = "11.2"
+stage = 6
+text = "Store. Results, flags and the manifest are written as one immutable run."
+
+[[requirement]]
+id = "CONV-11.2-11"
+section = "11.2"
+stage = 6
+text = "With free space only there is no slow term, and the default equals the fast step."
+
+[[requirement]]
+id = "CONV-13-01"
+section = "13"
+stage = 6
+text = "A run is a folder holding columnar result files and a manifest. Every export is generated from that folder, so exports and the viewer always agree."
+
+[[requirement]]
+id = "CONV-13.1-01"
+section = "13.1"
+stage = 6
+text = "Results are stored as Parquet: one row per link per analysis step, one column per link budget term, plus flags."
+
+[[requirement]]
+id = "CONV-13.1-02"
+section = "13.1"
+stage = 6
+text = "Column names carry units (`rx_power_dbm`, `range_m`, `margin_min_db`)."
+
+[[requirement]]
+id = "CONV-13.1-03"
+section = "13.1"
+stage = 6
+text = "Missing values are nulls, never zeros or sentinel numbers."
+
+[[requirement]]
+id = "CONV-13.1-04"
+section = "13.1"
+stage = 6
+text = "The manifest is a JSON file holding the scenario file as run, a SHA-256 hash of every input file, the software version, each model's standard and implementation version, and the run time."
+
+[[requirement]]
+id = "CONV-13.1-05"
+section = "13.1"
+stage = 6
+text = "A run is immutable. Changing anything produces a new run."
+
+[[requirement]]
+id = "CONV-13.2-01"
+section = "13.2"
+stage = 6
+text = "Every export embeds or accompanies the run identifier, so a figure in a report can be traced to its manifest."

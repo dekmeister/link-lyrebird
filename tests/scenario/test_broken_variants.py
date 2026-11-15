@@ -168,8 +168,8 @@ VARIANTS = [
     ),
     Variant(
         "receiver that cannot give a margin",
-        ", required_snr: 9 dB}",
-        "}",
+        ", required_snr: 9 dB,",
+        ",",
         ScenarioReferenceError,
         "links[0].rx",
         "cannot give a margin",

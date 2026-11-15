@@ -269,6 +269,21 @@ def _link_issues(
                 f"the radio of {link.rx!r} cannot give a margin: declare noise_figure, bandwidth "
                 "and required_snr, or a sensitivity",
             )
+        elif has_snr_mode:
+            # The noise model (design doc 6.2) needs T_a, and T_phys when the
+            # feeder has loss. Neither has a default in the design doc.
+            if radio.antenna_temperature_k is None:
+                yield issue(
+                    ("links", index, "rx"),
+                    f"the radio of {link.rx!r} needs antenna_temperature for its noise "
+                    "temperature (design doc 6.2; there is no default)",
+                )
+            if radio.feeder_loss_db > 0.0 and radio.feeder_temperature_k is None:
+                yield issue(
+                    ("links", index, "rx"),
+                    f"the radio of {link.rx!r} has feeder loss, so it needs feeder_temperature "
+                    "(design doc 6.2; there is no default)",
+                )
 
 
 def _datum_issues(doc: ScenarioDocument, issue: Any) -> Iterable[Issue]:

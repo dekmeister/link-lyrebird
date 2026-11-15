@@ -88,6 +88,32 @@ class Aggregate:
     """Fast samples in each step's window."""
 
 
+def window_bounds(
+    fast_t_s: npt.ArrayLike, analysis_t_s: npt.ArrayLike, analysis_step_s: float
+) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
+    """Index range [lo, hi) of the fast samples in each analysis step's window.
+
+    Step k covers [T_k - step/2, T_k + step/2) (decision 0010). The edges are
+    (k - 1/2) step and (k + 1/2) step with k the step index, each formed by one
+    multiplication, so the upper edge of step k and the lower edge of step
+    k + 1 are the same float and every fast sample falls in exactly one window.
+    """
+    t = np.asarray(fast_t_s, dtype=np.float64)
+    centres = np.asarray(analysis_t_s, dtype=np.float64)
+    if t.ndim != 1:
+        raise ValueError("fast times must be one-dimensional")
+    if not analysis_step_s > 0.0:
+        raise ValueError(f"the analysis step must be positive, got {analysis_step_s} s")
+    if np.any(np.diff(t) <= 0.0):
+        raise ValueError("fast times must be strictly increasing")
+    k = np.rint(centres / analysis_step_s)
+    if np.any(np.abs(k * analysis_step_s - centres) > 1e-9 * np.maximum(1.0, np.abs(centres))):
+        raise ValueError("analysis times must be whole multiples of the analysis step")
+    lo = np.searchsorted(t, (k - 0.5) * analysis_step_s, side="left")
+    hi = np.searchsorted(t, (k + 0.5) * analysis_step_s, side="left")
+    return lo, hi
+
+
 def aggregate(
     fast_t_s: npt.ArrayLike,
     values: npt.ArrayLike,
@@ -101,19 +127,7 @@ def aggregate(
     centres = np.asarray(analysis_t_s, dtype=np.float64)
     if t.shape != x.shape or t.ndim != 1:
         raise ValueError("fast times and values must be one-dimensional and the same length")
-    if not analysis_step_s > 0.0:
-        raise ValueError(f"the analysis step must be positive, got {analysis_step_s} s")
-    if np.any(np.diff(t) <= 0.0):
-        raise ValueError("fast times must be strictly increasing")
-    # Window edges are (k - 1/2) step and (k + 1/2) step with k the step index,
-    # each formed by one multiplication, so the upper edge of step k and the
-    # lower edge of step k + 1 are the same float and every fast sample falls in
-    # exactly one window.
-    k = np.rint(centres / analysis_step_s)
-    if np.any(np.abs(k * analysis_step_s - centres) > 1e-9 * np.maximum(1.0, np.abs(centres))):
-        raise ValueError("analysis times must be whole multiples of the analysis step")
-    lo = np.searchsorted(t, (k - 0.5) * analysis_step_s, side="left")
-    hi = np.searchsorted(t, (k + 0.5) * analysis_step_s, side="left")
+    lo, hi = window_bounds(t, centres, analysis_step_s)
     n = centres.size
     minimum = np.full(n, np.nan)
     mean_out = np.full(n, np.nan)

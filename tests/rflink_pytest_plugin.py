@@ -329,6 +329,29 @@ def reference_data(request: pytest.FixtureRequest) -> ReferenceData:
 
 
 @pytest.fixture
+def core_dependency(request: pytest.FixtureRequest) -> Callable[[str], Any]:
+    """Import a core dependency, or skip (fail under --require-reference) if absent.
+
+    For a declared core dependency that the development environment lacks
+    (Stage 6: pyarrow when the package index was unreachable). Like missing
+    reference data, it blocks the stage gate without breaking the fast loop.
+    """
+
+    def need(name: str) -> Any:
+        import importlib
+
+        try:
+            return importlib.import_module(name)
+        except ImportError:
+            _missing_reference(
+                request.config,
+                f'core dependency {name!r} is not installed (python -m pip install -e ".[dev]")',
+            )
+
+    return need
+
+
+@pytest.fixture
 def frozen_exe(request: pytest.FixtureRequest) -> Path:
     """Path to the built executable given by ``--frozen-exe``."""
     value = request.config.getoption("--frozen-exe")

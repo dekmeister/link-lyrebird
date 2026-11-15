@@ -19,7 +19,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 3 | Attitude, lever arms and look angles | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for SciPy |
 | 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-step default and required gap limit settled in decision 0010's review; scenario keys arrive in Stage 6 |
 | 5 | Antenna patterns and polarisation | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review |
-| 6 | Headless vertical slice: free-space link budget, run folder, CLI | Not started |
+| 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). P.525 version unconfirmed and run-folder details proposed in [0013](docs/decisions/0013-run-folder-and-link-budget.md), awaiting owner review |
 | 7 | Propagation plugin framework and P.528 | Not started |
 | 8 | Terrain, line of sight, diffraction and buildings | Not started |
 | 9 | Additional models: ITM and two-ray | Not started |
@@ -373,7 +373,8 @@ alteration.
   isotropic, gives constant received power equal to the hand calculation.
 - `construct`: the same orbit with a dipole on a banked aircraft reproduces
   the analytic gain variation.
-- `e2e`: `rflink run` on the example scenario produces a run folder whose
+- `e2e`: `rflink run` on the example scenario (the free-space variant in
+  `examples/free-space`, decision 0013) produces a run folder whose
   schema, units-in-names and null handling match design doc section 13.
 - `e2e`: running twice gives byte-identical result files; changing one input
   byte changes the manifest hash.

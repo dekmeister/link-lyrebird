@@ -14,6 +14,12 @@ from rflink.ingest.csv_generic import read_csv_trajectory
 from rflink.ingest.trajectory import IngestError, RawSource, Trajectory, read_raw
 from rflink.scenario import Scenario
 from rflink.scenario.schema import Trajectory as TrajectoryConfig
+from rflink.timeline.leapseconds import (
+    BUILT_IN,
+    LeapSecondError,
+    LeapSecondTable,
+    select_table,
+)
 from rflink.timeline.timebase import datetime_to_gps_ns
 
 LogAdapter = Callable[..., Trajectory]
@@ -31,12 +37,24 @@ def ingest_platform(scenario: Scenario, platform_id: str) -> Trajectory:
     config = platform.trajectory
     if config is None:
         raise IngestError(f"platform {platform_id!r} is a fixed site; it has no log")
+    try:
+        table = scenario_leap_seconds(scenario)
+        epoch_gps_ns = datetime_to_gps_ns(scenario.document.scenario.epoch_utc, table)
+    except LeapSecondError as exc:
+        raise IngestError(f"{scenario.source}: scenario.epoch_utc: {exc}") from exc
     return ingest_trajectory(
         config,
         platform_id=platform_id,
-        epoch_gps_ns=datetime_to_gps_ns(scenario.document.scenario.epoch_utc),
+        epoch_gps_ns=epoch_gps_ns,
         geoid_grids=scenario.document.environment.geoid_grids,
+        leap_seconds=table,
     )
+
+
+def scenario_leap_seconds(scenario: Scenario) -> LeapSecondTable:
+    """The leap-second table a scenario selects (decision 0010, owner amendment 1)."""
+    config = scenario.document.scenario.leap_seconds
+    return select_table(config.file, config.assume_none_after_expiry)
 
 
 def ingest_trajectory(
@@ -45,11 +63,16 @@ def ingest_trajectory(
     platform_id: str,
     epoch_gps_ns: int,
     geoid_grids: Mapping[str, Path],
+    leap_seconds: LeapSecondTable = BUILT_IN,
 ) -> Trajectory:
     """Read one log with the adapter its configuration names."""
     adapter = ADAPTERS[config.adapter]
     return adapter(
-        config, platform_id=platform_id, epoch_gps_ns=epoch_gps_ns, geoid_grids=geoid_grids
+        config,
+        platform_id=platform_id,
+        epoch_gps_ns=epoch_gps_ns,
+        geoid_grids=geoid_grids,
+        leap_seconds=leap_seconds,
     )
 
 
@@ -61,4 +84,5 @@ __all__ = [
     "ingest_platform",
     "ingest_trajectory",
     "read_raw",
+    "scenario_leap_seconds",
 ]
