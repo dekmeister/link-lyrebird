@@ -464,3 +464,11 @@ id = "CONV-5.4-04"
 section = "5.4"
 stage = 5
 text = "Full complex patterns (separate theta and phi field components with phase) are a later extension. The pattern data structure reserves space for them."
+
+# Stage 6: headless vertical slice
+
+[[requirement]]
+id = "CONV-3.2-06"
+section = "3.2"
+stage = 6
+text = "A UTC instant on or after the expiry is refused unless the scenario names a newer IERS `leap-seconds.list` or opts in to assuming that no leap second was added after the expiry; that assumption is recorded and every result that depends on it is flagged"

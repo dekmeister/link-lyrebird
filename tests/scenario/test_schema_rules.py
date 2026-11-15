@@ -121,14 +121,14 @@ def test_forward_slash_subfolders_resolve_on_this_platform(
             "expected an ISO 8601 UTC timestamp as text",
         ),
         (
-            "required_snr: 9 dB}",
-            "required_snr: 9 dB, antenna_temperature: -1 K}",
+            "antenna_temperature: 290 K",
+            "antenna_temperature: -1 K",
             "platforms[0].antennas[0].radio.antenna_temperature",
             "must not be negative",
         ),
         (
-            "required_snr: 9 dB}",
-            "required_snr: 9 dB, feeder_temperature: 0 K}",
+            "feeder_temperature: 290 K}",
+            "feeder_temperature: 0 K}",
             "platforms[0].antennas[0].radio.feeder_temperature",
             "greater than zero",
         ),
@@ -230,14 +230,15 @@ def test_platform_sources(
         ("rx: uav1/c2_belly", "rx: gcs/mast", "links[0].rx", "two different antennas"),
         ("tx: gcs/mast", "tx: gcs/nothing", "links[0].tx", "no antenna 'gcs/nothing'"),
         (
-            "required_snr: 9 dB}",
-            "required_snr: 9 dB, sensitivity: -100 dBm}",
+            "required_snr: 9 dB,",
+            "required_snr: 9 dB, sensitivity: -100 dBm,",
             "links[0].rx",
             "declares both required_snr and sensitivity",
         ),
         (
             "        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, "
-            "required_snr: 9 dB}\n",
+            "required_snr: 9 dB,\n                antenna_temperature: 290 K, "
+            "feeder_temperature: 290 K}\n",
             "",
             "links[0].rx",
             "has no radio",
@@ -265,7 +266,8 @@ def test_sensitivity_mode_is_a_valid_receiver(
 ) -> None:
     text = _replace(
         example_yaml,
-        "{noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB}",
+        "{noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB,\n"
+        "                antenna_temperature: 290 K, feeder_temperature: 290 K}",
         "{feeder_loss: 1.5 dB, sensitivity: -100 dBm}",
     )
     radio = load_scenario(write_scenario(text)).document.platforms[0].antennas[0].radio

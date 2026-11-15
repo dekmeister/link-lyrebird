@@ -344,6 +344,7 @@ schema_version: 1
 scenario:
   name: example-flight
   epoch_utc: 2026-01-01T00:00:00Z
+  gap_limit: 2 s
   analysis_step: 1 s
 
 environment:
@@ -366,7 +367,8 @@ platforms:
         mounting_ypr: [0 deg, 0 deg, 180 deg]
         pattern: patterns/blade.csv
         polarisation: linear_z
-        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB}
+        radio: {noise_figure: 4 dB, feeder_loss: 1.5 dB, bandwidth: 500 kHz, required_snr: 9 dB,
+                antenna_temperature: 290 K, feeder_temperature: 290 K}
 
   - id: gcs
     position: {lat: -30.0 deg, lon: 140.0 deg, height: 215 m, height_datum: AHD}

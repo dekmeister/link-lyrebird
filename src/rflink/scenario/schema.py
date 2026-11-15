@@ -157,15 +157,31 @@ class _Model(BaseModel):
 # --------------------------------------------------------------------------
 
 
+class LeapSeconds(_Model):
+    """Leap seconds after the built-in table expires (decision 0010, owner amendment 1)."""
+
+    file: ScenarioPath | None = None
+    """A newer IERS leap-seconds.list, used when it expires later than the built-in table."""
+    assume_none_after_expiry: bool = False
+    """Opt in to assuming no leap second was added after the table's expiry (recorded, flagged)."""
+
+
 class ScenarioInfo(_Model):
     name: Annotated[str, Field(min_length=1)]
     epoch_utc: UtcTimestamp
-    analysis_step_s: Annotated[Duration_s, Field(alias="analysis_step")]
+    gap_limit_s: Annotated[Duration_s, Field(alias="gap_limit")]
+    """Longest interval between log samples that is interpolated across (decision 0010)."""
+    fast_step_s: Annotated[Duration_s | None, Field(alias="fast_step")] = None
+    """Fast timeline step; default the slowest log's median sample interval (decision 0010)."""
+    analysis_step_s: Annotated[Duration_s | None, Field(alias="analysis_step")] = None
+    """Analysis step; default from the error budget, which is the fast step with free space
+    only (decision 0011)."""
+    leap_seconds: LeapSeconds = LeapSeconds()
 
-    @field_validator("analysis_step_s")
+    @field_validator("analysis_step_s", "fast_step_s", "gap_limit_s")
     @classmethod
-    def _step_positive(cls, value: float) -> float:
-        return _positive(value)
+    def _step_positive(cls, value: float | None) -> float | None:
+        return None if value is None else _positive(value)
 
 
 class Dem(_Model):
