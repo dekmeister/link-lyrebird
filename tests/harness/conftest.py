@@ -10,15 +10,15 @@ TESTS_DIR = Path(__file__).resolve().parent.parent
 
 @pytest.fixture
 def plugin_pytester(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
-    """A pytester whose subprocess runs load ``rflink_pytest_plugin``.
+    """A pytester whose subprocess runs load ``lyrebird_pytest_plugin``.
 
     Writes a minimal requirement registry with one identifier, CONV-1-01.
     """
     existing = os.environ.get("PYTHONPATH")
     path = str(TESTS_DIR) + (os.pathsep + existing if existing else "")
     monkeypatch.setenv("PYTHONPATH", path)
-    monkeypatch.delenv("RFLINK_FROZEN_EXE", raising=False)
-    monkeypatch.delenv("RFLINK_REFERENCE_DATA", raising=False)
+    monkeypatch.delenv("LYREBIRD_FROZEN_EXE", raising=False)
+    monkeypatch.delenv("LYREBIRD_REFERENCE_DATA", raising=False)
     pytester.makefile(
         ".toml",
         **{
@@ -27,5 +27,5 @@ def plugin_pytester(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) 
             )
         },
     )
-    pytester.makeini("[pytest]\naddopts = -p rflink_pytest_plugin -p no:cacheprovider\n")
+    pytester.makeini("[pytest]\naddopts = -p lyrebird_pytest_plugin -p no:cacheprovider\n")
     return pytester

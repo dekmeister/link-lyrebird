@@ -1,8 +1,8 @@
 """Build the NTIA P.528-5 reference implementation as a shared library (decision 0014).
 
 Compiles the vendored, unmodified-except-as-listed C++ source in
-``third_party/ntia-p528`` into ``src/rflink/propagation/_native/``:
-``libp528.so`` on Linux, ``p528.dll`` on Windows. rflink calls its exported
+``third_party/ntia-p528`` into ``src/link_lyrebird/propagation/_native/``:
+``libp528.so`` on Linux, ``p528.dll`` on Windows. link-lyrebird calls its exported
 ``P528`` function through ctypes. The library is a build product: it is
 git-ignored, built in development set-up and in CI, and bundled into the
 frozen executable.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE = REPO_ROOT / "third_party" / "ntia-p528"
-OUTPUT = REPO_ROOT / "src" / "rflink" / "propagation" / "_native"
+OUTPUT = REPO_ROOT / "src" / "link_lyrebird" / "propagation" / "_native"
 
 
 def library_name() -> str:

@@ -26,9 +26,9 @@ be changed after review without touching the stage's other parts.
 
 ## Decision (proposed)
 
-### File formats: rflink's own CSV layouts first
+### File formats: link-lyrebird's own CSV layouts first
 
-Two formats are read, both defined by rflink (`src/rflink/ingest/patterns.py`
+Two formats are read, both defined by link-lyrebird (`src/link_lyrebird/ingest/patterns.py`
 documents them in full):
 
 - `grid-3d`: rows of `theta_deg, phi_deg, gain_dbi` in the antenna-frame
@@ -61,7 +61,7 @@ each will need its own asymmetric-pattern test (5.1, bullet 4).
   their formula and never gridded.
 - Parametric patterns get a fourth provenance value, `parametric`.
 
-### Two-cut reconstruction: `rflink-two-cut-blend-1` (placeholder for the owner's choice)
+### Two-cut reconstruction: `lyrebird-two-cut-blend-1` (placeholder for the owner's choice)
 
 With H(phi) the horizontal cut and V_f(theta), V_b(theta) the front
 (phi 0) and back (phi 180) halves of the vertical cut, all in dB:
@@ -76,7 +76,7 @@ basis. The cuts must agree within **0.1 dB** where they meet (theta 90,
 phi 0 and 180). The pattern carries the method name and the flag
 `pattern_approximation` (design doc 5.3).
 
-This is a simple, fully specified method of rflink's own, chosen so the
+This is a simple, fully specified method of link-lyrebird's own, chosen so the
 importer and its tests could be built. It was not taken from a publication.
 Published reconstruction methods exist (summing and weighted-interpolation
 methods from the base-station antenna literature). If the owner prefers one,
@@ -102,7 +102,7 @@ a new name. The tests that check the cuts are reproduced will still apply.
 
 ### Also in Stage 5
 
-- `rflink pattern FILE --theta --phi [--frequency]` prints a pattern's
+- `lyrebird pattern FILE --theta --phi [--frequency]` prints a pattern's
   metadata and gains. The Stage 5 frozen test uses it, because Stage 5 adds
   a file format. PLAN.md's executable track gains a Stage 5 row.
 - ITU-R F.1336 stays in the schema, but loading it is an explicit
@@ -124,7 +124,7 @@ The owner's main source of patterns is full 3D far-field files from HFSS
   (5.1). Both are convention changes and are proposed in ISSUE-011, not
   decided.
 - The two-cut method stays a fallback for datasheet-only antennas. The
-  placeholder `rflink-two-cut-blend-1` stays until the owner chooses; with
+  placeholder `lyrebird-two-cut-blend-1` stays until the owner chooses; with
   FFD available the choice matters less.
 - The polarisation cap rule (smaller of the two limits) remains proposed.
 

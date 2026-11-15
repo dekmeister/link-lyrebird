@@ -2,7 +2,7 @@
 
 Three link budgets worked from the formulas of design doc section 6, used by
 `test_link_budget.py`. Each number was evaluated with a pocket-calculator
-script that does not import rflink (plain `math`). Constants:
+script that does not import link-lyrebird (plain `math`). Constants:
 c = 299 792 458 m/s (exact), k = 1.380649e-23 J/K (exact), T_0 = 290 K.
 
 Formulas:

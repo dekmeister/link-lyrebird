@@ -1,10 +1,10 @@
 """Stage 0 frozen check (PLAN.md, "Windows executable track").
 
-``rflink --version`` runs from the built one-folder bundle after it is copied
+``lyrebird --version`` runs from the built one-folder bundle after it is copied
 to a path containing spaces and non-ASCII characters, with a PATH that
 contains no Python interpreter and no Python environment variables.
 
-``RFLINK_FROZEN_WORKDIR`` (used by CI) fixes the parent of the install folder,
+``LYREBIRD_FROZEN_WORKDIR`` (used by CI) fixes the parent of the install folder,
 so a firewall rule can block the copied executable by its exact path. The
 install folder inside it must not already exist.
 """
@@ -20,7 +20,7 @@ import pytest
 
 # Expected value: the version in the installed distribution metadata of the
 # source tree the bundle was built from.
-EXPECTED = f"rflink {metadata.version('rflink')}"
+EXPECTED = f"lyrebird {metadata.version('link-lyrebird')}"
 
 
 def _isolated_env(empty_dir: Path) -> dict[str, str]:
@@ -40,8 +40,8 @@ def test_version_from_path_with_spaces_without_python(frozen_exe: Path, tmp_path
     bundle = frozen_exe.parent
     assert (bundle / "_internal").is_dir(), f"not a one-folder bundle: {bundle}"
 
-    workdir = Path(os.environ.get("RFLINK_FROZEN_WORKDIR") or tmp_path)
-    install = workdir / "Program Files Test" / "rflink ünïcødé"
+    workdir = Path(os.environ.get("LYREBIRD_FROZEN_WORKDIR") or tmp_path)
+    install = workdir / "Program Files Test" / "lyrebird ünïcødé"
     assert " " in str(install)
     assert not install.exists(), f"install folder already exists: {install}"
     shutil.copytree(bundle, install)

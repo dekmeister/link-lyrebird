@@ -4,4 +4,4 @@ At the repository root so that the plugin's command-line options are registered
 however pytest is invoked.
 """
 
-pytest_plugins = ["rflink_pytest_plugin", "pytester"]
+pytest_plugins = ["lyrebird_pytest_plugin", "pytester"]

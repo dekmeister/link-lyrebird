@@ -12,7 +12,7 @@ from typing import Literal
 
 import pytest
 
-from rflink.propagation import (
+from link_lyrebird.propagation import (
     Dimension,
     Envelope,
     ModelResult,
@@ -25,7 +25,7 @@ from rflink.propagation import (
     get_model,
     registered,
 )
-from rflink.propagation.registry import PlannedModel, selection_issues
+from link_lyrebird.propagation.registry import PlannedModel, selection_issues
 
 
 def path(**changes: object) -> PathInputs:

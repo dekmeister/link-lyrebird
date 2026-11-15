@@ -1,6 +1,6 @@
 """Stage 5 frozen check: a pattern file is read from the built executable.
 
-Stage 5 adds a file format (rflink pattern CSV). ``rflink pattern`` reads a
+Stage 5 adds a file format (lyrebird pattern CSV). ``lyrebird pattern`` reads a
 synthetic asymmetric pattern from the executable, in a folder whose path has
 spaces and non-ASCII characters, and must report the same hash and gains as
 the unfrozen library.
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from synthetic.patterns import lobe, write_grid_3d, write_two_cut
 
-from rflink.ingest.patterns import read_pattern_file
+from link_lyrebird.ingest.patterns import read_pattern_file
 
 
 @pytest.mark.frozen

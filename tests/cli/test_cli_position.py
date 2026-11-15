@@ -1,4 +1,4 @@
-"""``rflink position`` (Stage 2)."""
+"""``lyrebird position`` (Stage 2)."""
 
 import json
 import math
@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from synthetic.geoid import australia_linear_grid, linear_undulation
 
-from rflink.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
-from rflink.geometry.ellipsoid import WGS84
+from link_lyrebird.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
+from link_lyrebird.geometry.ellipsoid import WGS84
 
 
 def run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, dict[str, object], str]:

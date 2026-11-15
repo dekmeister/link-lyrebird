@@ -1,4 +1,4 @@
-"""``rflink log-summary`` (Stage 4)."""
+"""``lyrebird log-summary`` (Stage 4)."""
 
 import hashlib
 import json
@@ -9,7 +9,7 @@ import pytest
 from design_doc import example_scenario_yaml
 from synthetic.logs import circular_orbit, sample_times_ns, write_log
 
-from rflink.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
+from link_lyrebird.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
 
 
 @pytest.fixture

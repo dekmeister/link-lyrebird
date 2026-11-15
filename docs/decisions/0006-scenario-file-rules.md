@@ -20,7 +20,7 @@ number, so Stage 1 has to fix them.
    surprises: `NO` as false, `12:30` as 750, `010` as 8, timestamps as
    `datetime`. Duplicate keys, non-text keys, explicit tags other than the
    core ones, recursive aliases and multiple documents are errors. Merge keys
-   (`<<`) are not supported. (`rflink/scenario/yaml_strict.py`)
+   (`<<`) are not supported. (`link_lyrebird/scenario/yaml_strict.py`)
 2. **Quantity strings.** `<number> <unit>`, with the space optional. Unit
    symbols are case-sensitive, so `mW` and `MW`, or `MHz` and `mHz`, are never
    confused. Accepted symbols: length `m km ft NM`; duration `s ms min h`;

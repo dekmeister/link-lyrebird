@@ -29,11 +29,11 @@ from synthetic.geoid import write_gtx
 from synthetic.logs import circular_orbit, sample_times_ns
 from synthetic.scenarios import GCS, write_link_scenario
 
-from rflink.cli.main import EXIT_OK, main
-from rflink.geometry import ecef_to_geodetic, geodesic_inverse, geodetic_to_ecef
-from rflink.pipeline import RunError, compute_run
-from rflink.propagation.p528 import call_p528
-from rflink.scenario import load_scenario
+from link_lyrebird.cli.main import EXIT_OK, main
+from link_lyrebird.geometry import ecef_to_geodetic, geodesic_inverse, geodetic_to_ecef
+from link_lyrebird.pipeline import RunError, compute_run
+from link_lyrebird.propagation.p528 import call_p528
+from link_lyrebird.scenario import load_scenario
 
 N_M = 20.0
 SECOND_NS = 1_000_000_000
@@ -156,7 +156,7 @@ def test_manifest_records_standard_implementation_and_time_percent(
 @pytest.mark.unit
 @pytest.mark.req("CONV-10.3-01")
 def test_each_link_runs_the_model_it_names_and_nothing_is_chosen_for_it(tmp_path: Path) -> None:
-    from rflink.scenario import ScenarioError
+    from link_lyrebird.scenario import ScenarioError
 
     path = scenario(tmp_path)
     text = path.read_text(encoding="utf-8")

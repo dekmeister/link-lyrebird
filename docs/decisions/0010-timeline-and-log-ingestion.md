@@ -63,7 +63,7 @@ fast-timeline rate and the default gap limit.
    the slowest useful log rate").
 10. **Design doc** sections 3.2, 3.3 and 11.2 gain one appended bullet each
     (items 4, 7 and 8).
-11. **`rflink log-summary SCENARIO PLATFORM`** reads one log as a run would
+11. **`lyrebird log-summary SCENARIO PLATFORM`** reads one log as a run would
     and prints the hash, sample counts, time span, intervals and provenance.
     The Stage 4 frozen test uses it, because Stage 4 adds a file format.
 
@@ -72,7 +72,7 @@ fast-timeline rate and the default gap limit.
 - **Fast-timeline rate and default gap limit** (PLAN.md open question,
   blocks Stage 4). Neither has a default. The library functions take both as
   required arguments, and no scenario key is added yet. Stage 6 cannot build
-  `rflink run` until the owner either sets defaults or decides that every
+  `lyrebird run` until the owner either sets defaults or decides that every
   scenario must state them.
 - **Default analysis step.** Design doc 11.2 says "default 1 s,
   configurable", but section 16 still lists the default analysis step as an

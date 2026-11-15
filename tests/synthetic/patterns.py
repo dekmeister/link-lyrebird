@@ -9,7 +9,7 @@
   so it is PEAK_DBI at the lobe, PEAK_DBI - SPAN_DB directly opposite, and
   strictly decreasing in between. It is not power-normalised; it exists only
   to show that an importer puts the lobe where it belongs.
-- Writers for the two rflink pattern CSV formats, so tests can build files
+- Writers for the two lyrebird pattern CSV formats, so tests can build files
   from any function of (theta, phi) without going through the importer.
 
 Angles follow design doc 5.1: theta from +z, phi from +x toward +y.
@@ -50,7 +50,7 @@ def lobe_gain_dbi(
 
 def _header(kind: str, frequency: str, band: str, quantity: str, provenance: str) -> str:
     return (
-        f"# rflink-pattern: {kind} 1\n"
+        f"# lyrebird-pattern: {kind} 1\n"
         f"# frequency: {frequency}\n"
         f"# band: {band}\n"
         f"# quantity: {quantity}\n"

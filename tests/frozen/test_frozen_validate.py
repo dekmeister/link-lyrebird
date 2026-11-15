@@ -1,6 +1,6 @@
 """Stage 1 frozen check (PLAN.md, "Windows executable track").
 
-``rflink validate`` from the built executable accepts the example scenario
+``lyrebird validate`` from the built executable accepts the example scenario
 and rejects a broken one, with the scenario in a folder whose path contains
 spaces and non-ASCII characters, and with no Python on PATH.
 """

@@ -14,8 +14,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pyproj import Geod
 
-from rflink.geometry.ellipsoid import WGS84, Ellipsoid
-from rflink.geometry.frames import (
+from link_lyrebird.geometry.ellipsoid import WGS84, Ellipsoid
+from link_lyrebird.geometry.frames import (
     ecef_to_geodetic,
     ecef_to_ned_matrix,
     ecef_vector_to_ned,
@@ -279,7 +279,7 @@ def test_radii_of_curvature() -> None:
 @pytest.mark.reference
 def test_wgs84_parameters_match_proj() -> None:
     # Source: PROJ's built-in ellipsoid list (pyproj.Geod(ellps="WGS84")),
-    # independent of the constants written in rflink.geometry.ellipsoid.
+    # independent of the constants written in link_lyrebird.geometry.ellipsoid.
     proj = Geod(ellps="WGS84")
     assert proj.a == WGS84.a_m
     assert proj.f == pytest.approx(WGS84.f, rel=1e-15)

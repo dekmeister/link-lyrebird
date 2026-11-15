@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from rflink.antenna import (
+from link_lyrebird.antenna import (
     COARSE_GRID_LIMIT_RAD,
     Band,
     GainQuantity,
@@ -213,7 +213,7 @@ def test_lookup_lies_within_the_surrounding_node_values(theta: float, phi: float
 
 @pytest.mark.unit
 def test_sample_to_grid_samples_a_pattern_at_the_grid_nodes() -> None:
-    from rflink.antenna import Isotropic, sample_to_grid
+    from link_lyrebird.antenna import Isotropic, sample_to_grid
 
     grid = sample_to_grid(Isotropic(), INFO, math.radians(15.0), math.radians(30.0))
     assert grid.theta_rad.size == 13 and grid.phi_rad.size == 12

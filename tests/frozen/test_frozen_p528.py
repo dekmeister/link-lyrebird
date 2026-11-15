@@ -17,9 +17,9 @@ from typing import Any
 import pytest
 from pipeline.test_pipeline_p528 import scenario
 
-from rflink.pipeline import compute_run
-from rflink.results import write_run
-from rflink.scenario import load_scenario
+from link_lyrebird.pipeline import compute_run
+from link_lyrebird.results import write_run
+from link_lyrebird.scenario import load_scenario
 
 
 @pytest.mark.frozen

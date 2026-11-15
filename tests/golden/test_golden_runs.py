@@ -44,9 +44,9 @@ ADDED_SINCE = {
 
 
 def current_csv() -> str:
-    from rflink.pipeline import compute_run
-    from rflink.results import results_csv
-    from rflink.scenario import load_scenario
+    from link_lyrebird.pipeline import compute_run
+    from link_lyrebird.results import results_csv
+    from link_lyrebird.scenario import load_scenario
 
     out = compute_run(load_scenario(ROOT / "examples" / "free-space" / "scenario.yaml"))
     rows = list(csv.reader(io.StringIO(results_csv(out.table, "-"))))

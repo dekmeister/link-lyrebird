@@ -15,7 +15,7 @@ dB helpers. The core had no dependencies.
 | Package | Licence (from installed metadata) | Why |
 | --- | --- | --- |
 | NumPy >= 2.0 | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) | Arrays for every numeric module; already named in design doc section 15 |
-| PyYAML >= 6.0 | MIT | Parses YAML into a node tree. No PyYAML constructor is used: `rflink.scenario.yaml_strict` builds values from the nodes itself (decision 0006) |
+| PyYAML >= 6.0 | MIT | Parses YAML into a node tree. No PyYAML constructor is used: `link_lyrebird.scenario.yaml_strict` builds values from the nodes itself (decision 0006) |
 | pydantic >= 2.7, < 3 | MIT | Typed, immutable scenario models; unknown-key rejection; error locations that map back to YAML lines |
 
 Transitive: pydantic-core (MIT), annotated-types (MIT), typing-extensions
@@ -37,7 +37,7 @@ Transitive: pydantic-core (MIT), annotated-types (MIT), typing-extensions
 ## Consequences
 
 - pydantic-core is a compiled extension. PyInstaller's contributed hooks bundle
-  it; the Stage 1 frozen test runs `rflink validate` from the executable and
+  it; the Stage 1 frozen test runs `lyrebird validate` from the executable and
   passes on Linux. Windows is untested until CI runs (ISSUE-002).
 - Versions are lower bounds only. The lock file (ISSUE-006) is still open.
 
@@ -46,5 +46,5 @@ Transitive: pydantic-core (MIT), annotated-types (MIT), typing-extensions
 Accepted as proposed. The project licence stays Apache-2.0 (ISSUE-007): it
 lets anyone use the code commercially, and its explicit patent grant protects
 those users. certifi (MPL-2.0, pulled in by pyproj and used only for network
-downloads, which rflink switches off) is excluded from the offline frozen
+downloads, which link-lyrebird switches off) is excluded from the offline frozen
 bundle; see decision 0002's amendment.

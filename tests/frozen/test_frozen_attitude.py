@@ -1,6 +1,6 @@
 """Stage 3 frozen check: SciPy's rotations work from the executable.
 
-Stage 3 adds SciPy, a native library. ``rflink position`` with an attitude
+Stage 3 adds SciPy, a native library. ``lyrebird position`` with an attitude
 and a lever arm runs the Stage 3 chain (quaternion from yaw, pitch and roll,
 lever arm to ECEF) from the built executable, and must give the same numbers
 as the unfrozen library on this machine.
@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from rflink.geometry.antenna_frame import antenna_position_ecef
-from rflink.geometry.attitude import Attitude
-from rflink.geometry.frames import geodetic_to_ecef
+from link_lyrebird.geometry.antenna_frame import antenna_position_ecef
+from link_lyrebird.geometry.attitude import Attitude
+from link_lyrebird.geometry.frames import geodetic_to_ecef
 
 
 @pytest.mark.frozen

@@ -1,7 +1,7 @@
 # PLAN.md
 
-Staged build plan for the RF link modelling tool. Working package name: `rflink`
-(placeholder until the project is named).
+Staged build plan for the RF link modelling tool. Project name: link-lyrebird
+(Python package `link_lyrebird`, command `lyrebird`; decision 0015).
 
 The design authority is `docs/conventions-architecture.md` (the "design doc").
 This plan says in what order to build it and how each stage is proven. If the
@@ -132,20 +132,20 @@ branch.
 
 ### Windows executable track
 
-The executable is a one-folder bundle containing `rflink.exe`. It is built
+The executable is a one-folder bundle containing `lyrebird.exe`. It is built
 on the Windows CI runner at every stage gate and exercised by `frozen`
 tests, which run the built executable as a subprocess with the network
 blocked. Each stage adds the check for what it introduced:
 
 | Stage | Frozen check added |
 | --- | --- |
-| 0 | `rflink.exe --version` runs from a path containing spaces, on a runner with no Python on PATH |
-| 1 | `rflink.exe validate` accepts the example scenario and rejects a broken one |
+| 0 | `lyrebird.exe --version` runs from a path containing spaces, on a runner with no Python on PATH |
+| 1 | `lyrebird.exe validate` accepts the example scenario and rejects a broken one |
 | 2 | A datum transformation and a geoid conversion succeed (proves PROJ data files are bundled) |
-| 3 | `rflink.exe position` with an attitude and lever arm matches the unfrozen result (proves SciPy is bundled; added because SciPy is a native library) |
-| 4 | `rflink.exe log-summary` reads a synthetic CSV log and matches the unfrozen result (added because Stage 4 adds a file format) |
-| 5 | `rflink.exe pattern` reads a grid-3d and a two-cut pattern file and matches the unfrozen lookup (added because Stage 5 adds a file format) |
-| 6 | `rflink.exe run` matches the unfrozen run on the same machine byte for byte |
+| 3 | `lyrebird.exe position` with an attitude and lever arm matches the unfrozen result (proves SciPy is bundled; added because SciPy is a native library) |
+| 4 | `lyrebird.exe log-summary` reads a synthetic CSV log and matches the unfrozen result (added because Stage 4 adds a file format) |
+| 5 | `lyrebird.exe pattern` reads a grid-3d and a two-cut pattern file and matches the unfrozen lookup (added because Stage 5 adds a file format) |
+| 6 | `lyrebird.exe run` matches the unfrozen run on the same machine byte for byte |
 | 7 | A P.528 scenario runs (proves the native propagation library loads) |
 | 8 | A terrain scenario reads a GeoTIFF DEM and a GeoPackage (proves GDAL drivers and data are bundled) |
 | 9 | An ITM scenario runs |
@@ -162,7 +162,7 @@ Cesium's online terrain, imagery and geocoder are excluded from the default
 build and exist only in an opt-in build. The rules, verified in Stages 12
 and 13:
 
-- One build option (`RFLINK_ONLINE_SERVICES`, default off) selects the
+- One build option (`LYREBIRD_ONLINE_SERVICES`, default off) selects the
   online viewer bundle. Nothing at run time can turn the default build online.
 - The default bundle contains no online endpoint strings and no token.
 - The online build stays offline until the user supplies their own Cesium
@@ -188,7 +188,7 @@ and 13:
 **Goal.** A repository where the rules of this plan are enforced by machines.
 
 **Build**
-- `pyproject.toml`, `src/rflink/` layout, Python 3.12, Apache-2.0 `LICENSE`.
+- `pyproject.toml`, `src/link_lyrebird/` layout, Python 3.12, Apache-2.0 `LICENSE`.
 - `ruff`, `mypy --strict`, `pytest`, `hypothesis`, `pytest-cov`.
 - Offline guard: tests run with sockets blocked except loopback.
 - Licence guard: a script that lists dependency licences and fails on
@@ -207,7 +207,7 @@ and 13:
 - `frozen`: the Stage 0 check in the Windows executable track passes.
 - A test that opens a non-loopback socket fails.
 - Adding a GPL-licensed package to the core dependencies fails the licence guard.
-- `rflink --version` prints the version.
+- `lyrebird --version` prints the version.
 
 ## Stage 1: Units, quantities and scenario schema
 
@@ -349,7 +349,7 @@ alteration.
   internal interface; the plugin framework arrives in Stage 7).
 - Link budget assembly, noise model, SNR and margin, per-term storage.
 - Run folder: Parquet results, JSON manifest with hashes and versions.
-- CLI: `rflink validate`, `rflink run`, `rflink export csv`.
+- CLI: `lyrebird validate`, `lyrebird run`, `lyrebird export csv`.
 - Timeline keys (decisions 0010, 0011): a required gap limit; an optional
   fast step defaulting to the slowest log's median interval; an optional
   analysis step defaulting to the fast step (no slow terms yet).
@@ -373,7 +373,7 @@ alteration.
   isotropic, gives constant received power equal to the hand calculation.
 - `construct`: the same orbit with a dipole on a banked aircraft reproduces
   the analytic gain variation.
-- `e2e`: `rflink run` on the example scenario (the free-space variant in
+- `e2e`: `lyrebird run` on the example scenario (the free-space variant in
   `examples/free-space`, decision 0013) produces a run folder whose
   schema, units-in-names and null handling match design doc section 13.
 - `e2e`: running twice gives byte-identical result files; changing one input
@@ -522,9 +522,9 @@ recorded signal levels.
 **Build**
 - Server bound to 127.0.0.1: run metadata, time-series slices, link budget at
   time t, path profile at time t, CZML, static viewer bundle, tiles.
-- `rflink tiles`: DEM to terrain tiles and GeoTIFF to image tiles (tool and
+- `lyrebird tiles`: DEM to terrain tiles and GeoTIFF to image tiles (tool and
   format per the open question; licence checked).
-- The `RFLINK_ONLINE_SERVICES` build option plumbed through the viewer build
+- The `LYREBIRD_ONLINE_SERVICES` build option plumbed through the viewer build
   and the bundle build, with distinct artefact names. Content security
   policy headers per build: loopback only by default; loopback plus the
   listed Cesium hosts in the online build.
@@ -596,7 +596,7 @@ Depends on the chosen visual direction from the design exploration.
 **Goal.** Someone else can install it offline, trust it and extend it.
 
 **Build**
-- Windows release: one-folder bundle with `rflink.exe`, zipped, in default
+- Windows release: one-folder bundle with `lyrebird.exe`, zipped, in default
   and (separately named) online variants, with checksums.
 - Offline Python install bundle (wheels plus viewer bundle) for Linux and
   for development use.
@@ -639,7 +639,7 @@ Depends on the chosen visual direction from the design exploration.
 | First real log formats and what they report | Stage 4 (beyond the generic CSV adapter) |
 | ~~Fast-timeline rate and default gap limit~~ Resolved: fast step defaults to the slowest log's interval, gap limit required ([0010](docs/decisions/0010-timeline-and-log-ingestion.md)); analysis step from an error budget ([0011](docs/decisions/0011-analysis-step-and-aggregation.md)) | Stage 6 |
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
-| Two-cut pattern reconstruction method. Placeholder `rflink-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
+| Two-cut pattern reconstruction method. Placeholder `lyrebird-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
 | ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
 | Confirm the composite airborne-over-terrain method | Stage 8 |
 | Terrain tile format and tool | Stage 12 |

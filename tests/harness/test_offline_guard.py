@@ -4,7 +4,7 @@ import socket
 import threading
 
 import pytest
-from rflink_pytest_plugin import NetworkAccessBlockedError, _OfflineGuard
+from lyrebird_pytest_plugin import NetworkAccessBlockedError, _OfflineGuard
 
 # 192.0.2.0/24 is TEST-NET-1 (RFC 5737): reserved for documentation and never
 # routed, so a connection attempt that escapes the guard cannot reach anyone.

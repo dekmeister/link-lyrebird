@@ -9,7 +9,8 @@ performance between antennas on moving and fixed platforms from recorded
 vehicle logs, and replays the result on a 3D globe. It is an engineering
 analysis tool: a wrong number that looks right is the worst possible outcome.
 
-Working package name: `rflink` (placeholder).
+Project name: link-lyrebird (decision 0015). Python package `link_lyrebird`,
+command `lyrebird`.
 
 ## Read these first
 
@@ -37,11 +38,11 @@ ruff check . && ruff format --check .  # lint and format
 mypy --strict src                      # types
 python tools/licence_guard.py          # dependency licence check
 python tools/verification_matrix.py    # rebuild docs/verification-status.md
-rflink validate <scenario.yaml>        # schema check
-rflink run <scenario.yaml>             # compute a run
-rflink position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
+lyrebird validate <scenario.yaml>        # schema check
+lyrebird run <scenario.yaml>             # compute a run
+lyrebird position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
                                        # convert one position (CRS, datum, lever arm)
-rflink log-summary <scenario.yaml> <platform>  # read one log as a run would
+lyrebird log-summary <scenario.yaml> <platform>  # read one log as a run would
 python tools/build_exe.py              # Windows one-folder bundle (default, offline)
 python tools/build_exe.py --online     # opt-in bundle with Cesium online services
 pytest -m frozen                       # run tests against the built executable
@@ -53,7 +54,7 @@ every stage gate (see "Windows executable track" in `PLAN.md`).
 ## Layout
 
 ```
-src/rflink/
+src/link_lyrebird/
   units/        unit parsing, dB helpers
   scenario/     schema and loader
   ingest/       log adapters, pattern importers, DEM and building readers
@@ -103,7 +104,7 @@ These come from the design doc. Breaking one is a defect even if tests pass.
    every out-of-envelope result is flagged. Never clamp inputs to fit.
 9. **Offline by default.** The core never makes a network call. No CDN
    links and no telemetry anywhere. Cesium's online services exist only in
-   the opt-in viewer build (`RFLINK_ONLINE_SERVICES`, default off): they are
+   the opt-in viewer build (`LYREBIRD_ONLINE_SERVICES`, default off): they are
    compiled out of the default bundle, never enabled by a run-time setting
    in that bundle, and never given a shipped token. Do not add any other
    online feature, and do not change the default of the option.

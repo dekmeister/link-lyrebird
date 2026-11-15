@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from rflink.scenario import ScenarioReferenceError, ScenarioSchemaError, load_scenario
+from link_lyrebird.scenario import ScenarioReferenceError, ScenarioSchemaError, load_scenario
 
 WriteScenario = Callable[..., Path]
 

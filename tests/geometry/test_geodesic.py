@@ -36,7 +36,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from rflink.geometry.geodesic import geodesic_direct, geodesic_inverse, geodesic_points
+from link_lyrebird.geometry.geodesic import geodesic_direct, geodesic_inverse, geodesic_points
 
 SOURCE = "https://sourceforge.net/projects/geographiclib/files/testdata/GeodTest-short.dat.gz"
 BLOCKS = {

@@ -1,0 +1,1128 @@
+"""Compute a run from a scenario (design doc section 11; decisions 0010 and 0011).
+
+Steps, in the order of design doc 11.2:
+
+1. **Ingest.** Each platform with a log is read through its adapter, with the
+   scenario's leap-second table; fixed platforms are converted to ECEF once.
+2. **Fast timeline.** The fast step is the scenario's ``fast_step``, or by
+   default the slowest log's median sample interval, and never finer than
+   it (decision 0010). Fast times are k x step from the epoch.
+3. **Fast geometry and terms.** At every fast sample: antenna positions,
+   look angles, gains, polarisation loss and free-space loss, then the link
+   budget summed per sample (decision 0011).
+4. **Analysis timeline.** The analysis step is the scenario's
+   ``analysis_step``, or by default the fast step: with free space only
+   there is no slow term, so the error budget sets no bound (decision 0011).
+5. **Aggregation.** Each analysis step's window [T_k - s/2, T_k + s/2) gives
+   the worst, linear-mean and best received power. The worst and best rows
+   carry the terms of the sample where they occurred, so they add up. A
+   window that is empty or holds a missing sample has no result.
+
+Everything here is deterministic: no wall-clock time, no random numbers and
+no unordered iteration reach the results.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import numpy.typing as npt
+
+from link_lyrebird import __version__
+from link_lyrebird.antenna import (
+    GainPattern,
+    PatternError,
+    PatternFlag,
+    Polarisation,
+    mismatch_loss_db,
+)
+from link_lyrebird.geometry import (
+    Attitude,
+    DatumError,
+    GeoidGrid,
+    Mounting,
+    antenna_position_ecef,
+    antenna_vector_to_ecef,
+    ecef_to_geodetic,
+    geodesic_inverse,
+    geodetic_to_ecef,
+    look_angles,
+    position_converter,
+)
+from link_lyrebird.ingest import IngestError, Trajectory, ingest_trajectory, scenario_leap_seconds
+from link_lyrebird.ingest.patterns import load_pattern
+from link_lyrebird.linkbudget import NoiseModel, Radios, margin_db, received_power_dbm, snr_db
+from link_lyrebird.propagation import p525
+from link_lyrebird.propagation.model import (
+    OutOfEnvelopeError,
+    PathInputs,
+    PropagationModel,
+    check_envelope,
+)
+from link_lyrebird.propagation.registry import PlannedModel, get_model
+from link_lyrebird.results.table import Column, Kind, ResultsTable
+from link_lyrebird.scenario import Scenario
+from link_lyrebird.scenario.schema import Antenna, Link, ModelSelection, Platform
+from link_lyrebird.timeline import resample_attitudes, resample_positions
+from link_lyrebird.timeline.grid import timeline, window_bounds
+from link_lyrebird.timeline.leapseconds import LeapSecondError, LeapSecondTable
+from link_lyrebird.timeline.timebase import datetime_to_gps_ns
+
+FloatArray = npt.NDArray[np.float64]
+BoolArray = npt.NDArray[np.bool_]
+
+MANIFEST_VERSION = 1
+
+# Row flags (design doc 10.2: flags travel to the results). Pattern flags are
+# prefixed tx_ or rx_ by the end they apply to.
+FLAG_DESCRIPTIONS: dict[str, str] = {
+    "leap_second_assumed": "the row's instant is on or after the leap-second table's expiry and "
+    "the scenario assumed no new leap second (decision 0010)",
+    "missing_tx_position": "the transmit platform has no position in the window",
+    "missing_tx_attitude": "the transmit platform has no attitude in the window",
+    "missing_rx_position": "the receive platform has no position in the window",
+    "missing_rx_attitude": "the receive platform has no attitude in the window",
+    "polarisation_undefined": "a linear polarisation axis lies along the line of sight",
+    "coincident_antennas": "the two antennas are at the same point",
+    "empty_window": "no fast sample falls in the analysis step's window",
+    "model_not_computed": "a slow model gave no result for the step (see its flags)",
+}
+_PATTERN_FLAG_TEXT = {
+    PatternFlag.OUT_OF_BAND: "the link frequency is outside the pattern's declared band",
+    PatternFlag.COARSE_GRID: "the pattern grid is coarser than 5 deg (decision 0012)",
+    PatternFlag.APPROXIMATION: "the pattern is reconstructed (for example from two cuts)",
+}
+for _side, _who in (("tx", "transmit"), ("rx", "receive")):
+    for _flag, _text in _PATTERN_FLAG_TEXT.items():
+        FLAG_DESCRIPTIONS[f"{_side}_{_flag.value}"] = f"{_who} antenna: {_text}"
+
+
+class RunError(ValueError):
+    """A scenario cannot be run; the message names the platform, link or key involved."""
+
+
+# --------------------------------------------------------------------------
+# Inputs
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class InputFile:
+    role: str
+    path: Path
+    sha256: str
+    size_bytes: int
+
+
+def _hash_file(path: Path) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+            size += len(chunk)
+    return digest.hexdigest(), size
+
+
+@dataclass(frozen=True)
+class Track:
+    """A platform's reference point and attitude at the fast times."""
+
+    platform_id: str
+    ecef_m: FloatArray
+    """(M, 3); NaN rows where there is no position."""
+    attitude_xyzw: FloatArray
+    """(M, 4); NaN rows where there is no attitude."""
+
+
+@dataclass(frozen=True)
+class End:
+    """One end of a link: an antenna on a platform."""
+
+    ref: str
+    platform_id: str
+    antenna: Antenna
+    mounting: Mounting
+    pattern: GainPattern
+    polarisation: Polarisation
+
+
+@dataclass(frozen=True)
+class Timelines:
+    epoch_gps_ns: int
+    gap_limit_s: float
+    fast_step_s: float
+    fast_step_source: str
+    analysis_step_s: float
+    analysis_step_source: str
+    median_intervals_s: dict[str, float]
+    fast_t_s: FloatArray
+    analysis_t_s: FloatArray
+
+    def describe(self) -> dict[str, object]:
+        return {
+            "gap_limit_s": self.gap_limit_s,
+            "fast_step_s": self.fast_step_s,
+            "fast_step_source": self.fast_step_source,
+            "analysis_step_s": self.analysis_step_s,
+            "analysis_step_source": self.analysis_step_source,
+            "median_sample_intervals_s": dict(sorted(self.median_intervals_s.items())),
+            "first_step_s": float(self.analysis_t_s[0]),
+            "last_step_s": float(self.analysis_t_s[-1]),
+            "analysis_steps": int(self.analysis_t_s.size),
+            "fast_samples": int(self.fast_t_s.size),
+        }
+
+
+def _platform(scenario: Scenario, platform_id: str) -> Platform:
+    for platform in scenario.document.platforms:
+        if platform.id == platform_id:
+            return platform
+    raise RunError(f"no platform {platform_id!r}")  # pragma: no cover - loader checks this
+
+
+def _ingest(
+    scenario: Scenario, platforms: list[str], table: LeapSecondTable, epoch_gps_ns: int
+) -> dict[str, Trajectory]:
+    logs: dict[str, Trajectory] = {}
+    for platform_id in platforms:
+        platform = _platform(scenario, platform_id)
+        if platform.trajectory is None:
+            continue
+        try:
+            logs[platform_id] = ingest_trajectory(
+                platform.trajectory,
+                platform_id=platform_id,
+                epoch_gps_ns=epoch_gps_ns,
+                geoid_grids=scenario.document.environment.geoid_grids,
+                leap_seconds=table,
+            )
+        except IngestError as exc:
+            raise RunError(f"platform {platform_id!r}: {exc}") from exc
+        if logs[platform_id].attitude_xyzw is None:
+            raise RunError(
+                f"platform {platform_id!r}: its log has no attitude, which antenna gains and "
+                "polarisation need (deriving heading from track is not implemented)"
+            )
+    return logs
+
+
+def _timelines(scenario: Scenario, logs: dict[str, Trajectory], epoch_gps_ns: int) -> Timelines:
+    info = scenario.document.scenario
+    if not logs:
+        raise RunError(
+            "a run needs at least one platform with a log on a link: fixed sites alone have "
+            "no time span"
+        )
+    medians: dict[str, float] = {}
+    spans: list[tuple[float, float]] = []
+    for platform_id, trajectory in logs.items():
+        valid = ~np.isnan(trajectory.ecef_m).any(axis=1)
+        if np.count_nonzero(valid) < 2:
+            raise RunError(f"platform {platform_id!r}: its log has fewer than two positions")
+        # From the exact integer nanoseconds, so a 10 Hz log gives exactly 0.1 s.
+        medians[platform_id] = float(np.median(np.diff(trajectory.gps_ns))) / 1e9
+        t = trajectory.time_s[valid]
+        spans.append((float(t[0]), float(t[-1])))
+    slowest = max(medians.values())
+    if info.fast_step_s is None:
+        fast_step = slowest
+        fast_source = "default: the slowest log's median sample interval (decision 0010)"
+    else:
+        fast_step = max(info.fast_step_s, slowest)
+        fast_source = (
+            "scenario fast_step"
+            if info.fast_step_s >= slowest
+            else "scenario fast_step, raised to the slowest log's median sample interval "
+            "(decision 0010)"
+        )
+    if info.analysis_step_s is None:
+        analysis_step = fast_step
+        analysis_source = (
+            "default: the fast step; with free space only there is no slow term (decision 0011)"
+        )
+    else:
+        if info.analysis_step_s < fast_step:
+            raise RunError(
+                f"scenario.analysis_step ({info.analysis_step_s} s) is finer than the fast step "
+                f"({fast_step} s); the analysis step can never be finer (decision 0011)"
+            )
+        analysis_step = info.analysis_step_s
+        analysis_source = "scenario analysis_step"
+    start = min(a for a, _ in spans)
+    end = max(b for _, b in spans)
+    analysis_t = timeline(start, end, analysis_step)
+    if analysis_t.size == 0:
+        raise RunError(
+            f"the logs span {start} s to {end} s, which holds no analysis step of {analysis_step} s"
+        )
+    k_first = analysis_t[0] / analysis_step
+    k_last = analysis_t[-1] / analysis_step
+    fast_t = timeline((k_first - 0.5) * analysis_step, (k_last + 0.5) * analysis_step, fast_step)
+    fast_t = fast_t[fast_t < (k_last + 0.5) * analysis_step]
+    return Timelines(
+        epoch_gps_ns=epoch_gps_ns,
+        gap_limit_s=info.gap_limit_s,
+        fast_step_s=fast_step,
+        fast_step_source=fast_source,
+        analysis_step_s=analysis_step,
+        analysis_step_source=analysis_source,
+        median_intervals_s=medians,
+        fast_t_s=fast_t,
+        analysis_t_s=analysis_t,
+    )
+
+
+def _track(
+    scenario: Scenario,
+    platform: Platform,
+    logs: dict[str, Trajectory],
+    timelines: Timelines,
+    times_s: FloatArray | None = None,
+) -> Track:
+    """A platform at the fast times, or at ``times_s`` (the analysis step centres)."""
+    times = timelines.fast_t_s if times_s is None else times_s
+    m = times.size
+    if platform.trajectory is not None:
+        trajectory = logs[platform.id]
+        assert trajectory.attitude_xyzw is not None
+        ecef = resample_positions(
+            trajectory.time_s, trajectory.ecef_m, times, timelines.gap_limit_s
+        )
+        attitude = resample_attitudes(
+            trajectory.time_s, trajectory.attitude_xyzw, times, timelines.gap_limit_s
+        )
+        return Track(platform.id, ecef, attitude)
+    position = platform.position
+    assert position is not None and platform.attitude_ypr_rad is not None
+    try:
+        converter = position_converter(
+            position.crs, position.height_datum, scenario.document.environment.geoid_grids
+        )
+        lat, lon, h = converter.convert(position.lat_rad, position.lon_rad, position.height_m)
+    except DatumError as exc:
+        raise RunError(f"platform {platform.id!r}: {exc}") from exc
+    point = np.asarray(geodetic_to_ecef(lat, lon, h), dtype=np.float64)
+    quat = Attitude.from_euler_ypr(*platform.attitude_ypr_rad).quaternion_xyzw()
+    return Track(platform.id, np.tile(point, (m, 1)), np.tile(quat, (m, 1)))
+
+
+def _end(scenario: Scenario, ref: str, patterns: dict[str, GainPattern]) -> End:
+    platform_id, antenna_id = ref.split("/")
+    antenna = next(a for a in _platform(scenario, platform_id).antennas if a.id == antenna_id)
+    if ref not in patterns:
+        try:
+            patterns[ref] = load_pattern(antenna.pattern)
+        except PatternError as exc:
+            raise RunError(f"antenna {ref!r}: {exc}") from exc
+    return End(
+        ref=ref,
+        platform_id=platform_id,
+        antenna=antenna,
+        mounting=Mounting.from_ypr(*antenna.mounting_ypr_rad),
+        pattern=patterns[ref],
+        polarisation=Polarisation(antenna.polarisation),
+    )
+
+
+def _radios(link: Link, tx: End, rx: End) -> Radios:
+    tx_radio, rx_radio = tx.antenna.radio, rx.antenna.radio
+    assert tx_radio is not None and tx_radio.tx_power_dbm is not None and rx_radio is not None
+    noise = None
+    if rx_radio.sensitivity_dbm is None:
+        assert rx_radio.noise_figure_db is not None and rx_radio.bandwidth_hz is not None
+        assert rx_radio.antenna_temperature_k is not None
+        noise = NoiseModel.build(
+            rx_radio.antenna_temperature_k,
+            rx_radio.feeder_temperature_k,
+            rx_radio.feeder_loss_db,
+            rx_radio.noise_figure_db,
+            rx_radio.bandwidth_hz,
+        )
+    return Radios(
+        tx_power_dbm=tx_radio.tx_power_dbm,
+        tx_feeder_loss_db=tx_radio.feeder_loss_db,
+        rx_feeder_loss_db=rx_radio.feeder_loss_db,
+        noise=noise,
+        required_snr_db=rx_radio.required_snr_db if noise is not None else None,
+        sensitivity_dbm=rx_radio.sensitivity_dbm,
+    )
+
+
+@dataclass(frozen=True)
+class Selected:
+    """A model chosen for a link, with the scenario's selection of it."""
+
+    model: PropagationModel
+    selection: ModelSelection
+
+
+def _models(link: Link) -> list[Selected]:
+    """The link's primary model first, then its additive models (design doc 10.3)."""
+    chosen = [link.propagation.primary, *link.propagation.additional]
+    out: list[Selected] = []
+    for selection in chosen:
+        model = get_model(selection.model)  # the loader checked the identifier
+        if isinstance(model, PlannedModel):
+            raise RunError(
+                f"link {link.id!r}: model {model.id!r} is not implemented until Stage {model.stage}"
+            )
+        out.append(Selected(model, selection))
+    return out
+
+
+# --------------------------------------------------------------------------
+# Fast samples and aggregation
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class FastTerms:
+    """Per-sample terms of one link at the fast times (NaN where missing)."""
+
+    range_m: FloatArray
+    tx_theta_rad: FloatArray
+    tx_phi_rad: FloatArray
+    rx_theta_rad: FloatArray
+    rx_phi_rad: FloatArray
+    tx_gain_dbi: FloatArray
+    rx_gain_dbi: FloatArray
+    polarisation_loss_db: FloatArray
+    free_space_loss_db: FloatArray
+    basic_loss_db: FloatArray
+    rx_power_dbm: FloatArray
+    reasons: dict[str, BoolArray] = field(default_factory=dict)
+
+
+def fast_terms(
+    tx: End, rx: End, tx_track: Track, rx_track: Track, frequency_hz: float, radios: Radios
+) -> FastTerms:
+    """Every fast-rate term of a link (design doc 11.2 step 3; decision 0011)."""
+    m = tx_track.ecef_m.shape[0]
+
+    def nan() -> FloatArray:
+        return np.full(m, np.nan)
+
+    terms = FastTerms(
+        range_m=nan(),
+        tx_theta_rad=nan(),
+        tx_phi_rad=nan(),
+        rx_theta_rad=nan(),
+        rx_phi_rad=nan(),
+        tx_gain_dbi=nan(),
+        rx_gain_dbi=nan(),
+        polarisation_loss_db=nan(),
+        free_space_loss_db=nan(),
+        basic_loss_db=nan(),
+        rx_power_dbm=nan(),
+    )
+    reasons = {
+        "missing_tx_position": np.isnan(tx_track.ecef_m).any(axis=1),
+        "missing_tx_attitude": np.isnan(tx_track.attitude_xyzw).any(axis=1),
+        "missing_rx_position": np.isnan(rx_track.ecef_m).any(axis=1),
+        "missing_rx_attitude": np.isnan(rx_track.attitude_xyzw).any(axis=1),
+    }
+    valid = ~np.logical_or.reduce(list(reasons.values()))
+    idx = np.flatnonzero(valid)
+    reasons["polarisation_undefined"] = np.zeros(m, dtype=bool)
+    reasons["coincident_antennas"] = np.zeros(m, dtype=bool)
+    terms.reasons = reasons
+    if idx.size == 0:
+        return terms
+    tx_ref, rx_ref = tx_track.ecef_m[idx], rx_track.ecef_m[idx]
+    tx_att = Attitude.from_quaternion_xyzw(tx_track.attitude_xyzw[idx])
+    rx_att = Attitude.from_quaternion_xyzw(rx_track.attitude_xyzw[idx])
+    tx_ant = antenna_position_ecef(tx_ref, tx_att, tx.antenna.lever_arm_body_m)
+    rx_ant = antenna_position_ecef(rx_ref, rx_att, rx.antenna.lever_arm_body_m)
+    delta = rx_ant - tx_ant
+    distance = np.linalg.norm(delta, axis=1)
+    tx_look = look_angles(tx_ant, rx_ant, tx_ref, tx_att, tx.mounting)
+    rx_look = look_angles(rx_ant, tx_ant, rx_ref, rx_att, rx.mounting)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        unit = delta / distance[:, None]
+
+    def axis(end: End, ref: FloatArray, att: Attitude) -> FloatArray | None:
+        if not end.polarisation.is_linear:
+            return None
+        return antenna_vector_to_ecef(end.polarisation.reference_axis, ref, att, end.mounting)
+
+    cap = min(tx.antenna.cross_polar_limit_db, rx.antenna.cross_polar_limit_db)
+    pol = mismatch_loss_db(
+        tx.polarisation,
+        axis(tx, tx_ref, tx_att),
+        rx.polarisation,
+        axis(rx, rx_ref, rx_att),
+        unit,
+        cap,
+    )
+    fsl = p525.free_space_loss_db(distance, frequency_hz)
+    g_tx = tx.pattern.gain_dbi(tx_look.theta_rad, tx_look.phi_rad)
+    g_rx = rx.pattern.gain_dbi(rx_look.theta_rad, rx_look.phi_rad)
+    terms.range_m[idx] = distance
+    terms.tx_theta_rad[idx] = tx_look.theta_rad
+    terms.tx_phi_rad[idx] = tx_look.phi_rad
+    terms.rx_theta_rad[idx] = rx_look.theta_rad
+    terms.rx_phi_rad[idx] = rx_look.phi_rad
+    terms.tx_gain_dbi[idx] = g_tx
+    terms.rx_gain_dbi[idx] = g_rx
+    terms.polarisation_loss_db[idx] = pol
+    terms.free_space_loss_db[idx] = fsl
+    terms.basic_loss_db[idx] = fsl
+    terms.rx_power_dbm[idx] = received_power_dbm(radios, g_tx, fsl, pol, g_rx)
+    reasons["coincident_antennas"][idx] = ~(distance > 0.0)
+    reasons["polarisation_undefined"][idx] = np.isnan(pol) & (distance > 0.0)
+    return terms
+
+
+@dataclass
+class SlowTerms:
+    """Slow-model terms of one link at the analysis step centres (decision 0011).
+
+    ``excess_db`` is the slow models' loss over free space at T_k; it is added
+    to the free-space loss of every fast sample in step k. NaN where it could
+    not be computed.
+    """
+
+    loss_db: FloatArray
+    excess_db: FloatArray
+    model_free_space_loss_db: FloatArray
+    atmospheric_absorption_db: FloatArray
+    distance_m: FloatArray
+    tx_height_m: FloatArray
+    rx_height_m: FloatArray
+    mode: list[str | None]
+    flags: list[set[str]]
+
+
+def _antennas_at(
+    tx: End, rx: End, tx_track: Track, rx_track: Track
+) -> tuple[npt.NDArray[np.intp], FloatArray, FloatArray]:
+    """Indices with every input present, and the two phase centres there (ECEF)."""
+    missing = (
+        np.isnan(tx_track.ecef_m).any(axis=1)
+        | np.isnan(tx_track.attitude_xyzw).any(axis=1)
+        | np.isnan(rx_track.ecef_m).any(axis=1)
+        | np.isnan(rx_track.attitude_xyzw).any(axis=1)
+    )
+    idx = np.flatnonzero(~missing)
+    if idx.size == 0:
+        empty = np.empty((0, 3))
+        return idx, empty, empty
+    tx_att = Attitude.from_quaternion_xyzw(tx_track.attitude_xyzw[idx])
+    rx_att = Attitude.from_quaternion_xyzw(rx_track.attitude_xyzw[idx])
+    tx_ant = antenna_position_ecef(tx_track.ecef_m[idx], tx_att, tx.antenna.lever_arm_body_m)
+    rx_ant = antenna_position_ecef(rx_track.ecef_m[idx], rx_att, rx.antenna.lever_arm_body_m)
+    return idx, tx_ant, rx_ant
+
+
+def slow_terms(
+    link: Link,
+    models: list[Selected],
+    tx: End,
+    rx: End,
+    tx_track: Track,
+    rx_track: Track,
+    analysis_t_s: FloatArray,
+    geoid_grids: dict[str, Path],
+    strict: bool,
+) -> SlowTerms | None:
+    """Evaluate the slow models once per analysis step, at its centre (design doc 11.2 step 5).
+
+    Each model gets the straight-line range, the WGS 84 geodesic distance
+    between the antennas' ground points and the antenna heights in the
+    reference it asks for (ellipsoidal, or above mean sea level through the
+    selection's geoid grid). Out-of-envelope calls are flagged with the
+    model's identifier, or refused in strict mode. Returns None if the link
+    has no slow model.
+    """
+    if not any(s.model.slow for s in models):
+        return None
+    n = analysis_t_s.size
+
+    def nan() -> FloatArray:
+        return np.full(n, np.nan)
+
+    out = SlowTerms(
+        nan(), nan(), nan(), nan(), nan(), nan(), nan(), [None] * n, [set() for _ in range(n)]
+    )
+    idx, tx_ant, rx_ant = _antennas_at(tx, rx, tx_track, rx_track)
+    present = set(idx.tolist())
+    for i in range(n):
+        if i not in present:
+            out.flags[i].add("model_inputs_missing")
+    if idx.size == 0:
+        return out
+    range_m = np.linalg.norm(rx_ant - tx_ant, axis=1)
+    fsl = p525.free_space_loss_db(range_m, link.frequency_hz)
+    tx_lat, tx_lon, tx_h = ecef_to_geodetic(tx_ant)
+    rx_lat, rx_lon, rx_h = ecef_to_geodetic(rx_ant)
+    distance = geodesic_inverse(tx_lat, tx_lon, rx_lat, rx_lon).distance_m
+    out.distance_m[idx] = distance
+
+    def heights(selected: Selected) -> tuple[FloatArray, FloatArray]:
+        if selected.model.height_reference == "ellipsoidal":
+            return np.asarray(tx_h), np.asarray(rx_h)
+        datum = selected.selection.msl_datum
+        assert datum is not None  # the loader requires it for MSL models
+        grid = GeoidGrid(geoid_grids[datum], datum)
+        try:
+            return (
+                np.asarray(tx_h) - grid.undulation_m(tx_lat, tx_lon),
+                np.asarray(rx_h) - grid.undulation_m(rx_lat, rx_lon),
+            )
+        except DatumError as exc:
+            raise RunError(f"link {link.id!r}: {selected.model.id}: {exc}") from exc
+
+    total = np.array(fsl, dtype=np.float64)  # free space unless a slow primary replaces it
+    for position, selected in enumerate(models):
+        model = selected.model
+        if not model.slow:
+            continue
+        h_tx, h_rx = heights(selected)
+        if position == 0:
+            out.tx_height_m[idx], out.rx_height_m[idx] = h_tx, h_rx
+        for j, k in enumerate(idx.tolist()):
+            path = PathInputs(
+                frequency_hz=link.frequency_hz,
+                range_m=float(range_m[j]),
+                distance_m=float(distance[j]),
+                heights_m=(float(h_tx[j]), float(h_rx[j])),
+                time_percent=_time_percent(selected),
+                polarisation=selected.selection.polarisation,
+            )
+            try:
+                flags = check_envelope(model, path, strict)
+            except OutOfEnvelopeError as exc:
+                raise RunError(f"link {link.id!r}, t = {analysis_t_s[k]} s: {exc}") from exc
+            result = model.evaluate(path)
+            out.flags[k] |= {f"{model.id}_{f}" for f in flags | result.flags}
+            if position == 0:
+                total[j] = result.loss_db
+                out.mode[k] = result.mode
+                out.model_free_space_loss_db[k] = result.components_db.get(
+                    "model_free_space_loss_db", np.nan
+                )
+                out.atmospheric_absorption_db[k] = result.components_db.get(
+                    "atmospheric_absorption_db", np.nan
+                )
+            else:
+                total[j] = total[j] + result.loss_db
+    out.loss_db[idx] = total
+    out.excess_db[idx] = total - fsl
+    return out
+
+
+DEFAULT_TIME_PERCENT = 50.0
+"""Design doc 6.3: "A run uses one stated percentage per link (median by default)"."""
+
+
+def _time_percent(selected: Selected) -> float | None:
+    """The time percentage a model is run at: the scenario's, or the median by default."""
+    if "time_percent" not in selected.model.parameters.accepted:
+        return None
+    given = selected.selection.time_percent
+    return DEFAULT_TIME_PERCENT if given is None else given
+
+
+def apply_slow_terms(
+    terms: FastTerms, slow: SlowTerms, lo: npt.NDArray[np.intp], hi: npt.NDArray[np.intp]
+) -> None:
+    """Add each step's excess over free space to its fast samples (decision 0011).
+
+    L_b(t) = L_fs(t) + [L_model(T_k) - L_fs(T_k)] for every fast sample t in
+    step k's window. A missing excess makes those samples missing.
+    """
+    excess = np.full(terms.rx_power_dbm.shape, np.nan)
+    for k in range(lo.size):
+        excess[lo[k] : hi[k]] = slow.excess_db[k]
+    present = ~np.isnan(terms.rx_power_dbm)
+    terms.basic_loss_db = terms.basic_loss_db + excess
+    terms.rx_power_dbm = terms.rx_power_dbm - excess
+    terms.reasons["model_not_computed"] = present & np.isnan(excess)
+
+
+# Terms stored for the worst and best samples, as (column stem, unit suffix, FastTerms field).
+_SAMPLE_TERMS = (
+    ("range", "m", "range_m"),
+    ("tx_gain", "dbi", "tx_gain_dbi"),
+    ("rx_gain", "dbi", "rx_gain_dbi"),
+    ("polarisation_loss", "db", "polarisation_loss_db"),
+    ("free_space_loss", "db", "free_space_loss_db"),
+    ("basic_loss", "db", "basic_loss_db"),
+    ("tx_theta", "rad", "tx_theta_rad"),
+    ("tx_phi", "rad", "tx_phi_rad"),
+    ("rx_theta", "rad", "rx_theta_rad"),
+    ("rx_phi", "rad", "rx_phi_rad"),
+)
+
+
+@dataclass(frozen=True)
+class LinkRows:
+    """Aggregated rows of one link: column name -> values, plus flags."""
+
+    values: dict[str, npt.NDArray[np.generic]]
+    flags: tuple[tuple[str, ...], ...]
+
+
+def aggregate_link(
+    terms: FastTerms,
+    radios: Radios,
+    timelines: Timelines,
+    constant_flags: frozenset[str],
+    row_flags: Callable[[FloatArray], list[set[str]]],
+    slow: SlowTerms | None = None,
+) -> LinkRows:
+    """Worst, linear-mean and best per analysis step from per-sample sums (decision 0011)."""
+    fast_t, analysis_t = timelines.fast_t_s, timelines.analysis_t_s
+    lo, hi = window_bounds(fast_t, analysis_t, timelines.analysis_step_s)
+    n = analysis_t.size
+    p = terms.rx_power_dbm
+    at_min = np.full(n, -1, dtype=np.int64)
+    at_max = np.full(n, -1, dtype=np.int64)
+    mean_dbm = np.full(n, np.nan)
+    flags = row_flags(analysis_t)
+    for i in range(n):
+        window = p[lo[i] : hi[i]]
+        if window.size == 0:
+            flags[i].add("empty_window")
+            continue
+        if np.any(np.isnan(window)):
+            for name, mask in terms.reasons.items():
+                if np.any(mask[lo[i] : hi[i]]):
+                    flags[i].add(name)
+            continue
+        at_min[i] = lo[i] + int(np.argmin(window))
+        at_max[i] = lo[i] + int(np.argmax(window))
+        # Mean in linear watts (design doc 3.1: dB values are never averaged).
+        total_w = math.fsum(np.power(10.0, window / 10.0) * 1e-3)
+        mean_dbm[i] = 10.0 * math.log10(total_w / window.size / 1e-3) if total_w > 0 else -math.inf
+    has = at_min >= 0
+
+    def pick(series: FloatArray, where: npt.NDArray[np.int64]) -> FloatArray:
+        out = np.full(n, np.nan)
+        out[has] = series[where[has]]
+        return out
+
+    min_dbm, max_dbm = pick(p, at_min), pick(p, at_max)
+
+    def const(value: float | None) -> FloatArray:
+        return np.full(n, np.nan if value is None else value)
+
+    values: dict[str, npt.NDArray[np.generic]] = {
+        "step": np.rint(analysis_t / timelines.analysis_step_s).astype(np.int64),
+        "time_s": analysis_t.copy(),
+        "samples": (hi - lo).astype(np.int64),
+        "rx_power_min_dbm": min_dbm,
+        "rx_power_mean_dbm": np.where(has, mean_dbm, np.nan),
+        "rx_power_max_dbm": max_dbm,
+    }
+    for stat in ("min", "mean", "max"):
+        snr = snr_db(radios, values[f"rx_power_{stat}_dbm"])
+        values[f"snr_{stat}_db"] = const(None) if snr is None else snr
+    for stat in ("min", "mean", "max"):
+        values[f"margin_{stat}_db"] = margin_db(radios, values[f"rx_power_{stat}_dbm"])
+    noise = radios.noise
+    values["noise_power_dbm"] = const(None if noise is None else noise.noise_power_dbm)
+    values["system_noise_temperature_k"] = const(
+        None if noise is None else noise.system_temperature_k
+    )
+    values["tx_power_dbm"] = const(radios.tx_power_dbm)
+    values["tx_feeder_loss_db"] = const(radios.tx_feeder_loss_db)
+    values["rx_feeder_loss_db"] = const(radios.rx_feeder_loss_db)
+    # Slow-model terms at the step centre (null when the link has no slow model).
+    for name, attr in _SLOW_COLUMNS:
+        values[name] = const(None) if slow is None else getattr(slow, attr).copy()
+    modes = np.array([None] * n if slow is None else slow.mode, dtype=object)
+    values["propagation_mode"] = modes
+    if slow is not None:
+        for i in range(n):
+            flags[i] |= slow.flags[i]
+    for label, where in (("min", at_min), ("max", at_max)):
+        values[f"time_at_{label}_s"] = pick(fast_t, where)
+        for stem, unit, attr in _SAMPLE_TERMS:
+            values[f"{stem}_at_{label}_{unit}"] = pick(getattr(terms, attr), where)
+    flag_rows = tuple(tuple(sorted(constant_flags | row)) for row in flags)
+    return LinkRows(values, flag_rows)
+
+
+# Slow-model columns, as (column, SlowTerms field).
+_SLOW_COLUMNS = (
+    ("model_loss_db", "loss_db"),
+    ("model_excess_db", "excess_db"),
+    ("model_free_space_loss_db", "model_free_space_loss_db"),
+    ("atmospheric_absorption_db", "atmospheric_absorption_db"),
+    ("model_distance_m", "distance_m"),
+    ("model_tx_height_m", "tx_height_m"),
+    ("model_rx_height_m", "rx_height_m"),
+)
+
+# Column order and descriptions of the results file (design doc 13.1).
+_COLUMN_DOCS: dict[str, str] = {
+    "link_id": "link identifier from the scenario",
+    "step": "analysis step index k; the step's time is k x analysis_step",
+    "time_s": "analysis step centre T_k, seconds from the scenario epoch",
+    "samples": "fast samples in the step's window [T_k - step/2, T_k + step/2)",
+    "rx_power_min_dbm": "worst received power at the receiver input in the window",
+    "rx_power_mean_dbm": "mean received power in the window, averaged in watts",
+    "rx_power_max_dbm": "best received power at the receiver input in the window",
+    "snr_min_db": "SNR at the worst sample (null in sensitivity mode)",
+    "snr_mean_db": "SNR of the mean received power (null in sensitivity mode)",
+    "snr_max_db": "SNR at the best sample (null in sensitivity mode)",
+    "margin_min_db": "margin at the worst sample",
+    "margin_mean_db": "margin of the mean received power",
+    "margin_max_db": "margin at the best sample",
+    "noise_power_dbm": "receiver noise k T_sys B (null in sensitivity mode)",
+    "system_noise_temperature_k": "T_sys at the antenna terminals (null in sensitivity mode)",
+    "tx_power_dbm": "transmitter output power",
+    "tx_feeder_loss_db": "transmit feeder loss",
+    "rx_feeder_loss_db": "receive feeder loss",
+    "model_loss_db": "slow models' basic transmission loss at the step centre T_k",
+    "model_excess_db": "slow models' loss over free space at T_k, added to every fast sample "
+    "of the step (decision 0011)",
+    "model_free_space_loss_db": "the primary model's own free-space loss at T_k",
+    "atmospheric_absorption_db": "the primary model's atmospheric absorption at T_k",
+    "model_distance_m": "WGS 84 geodesic distance between the antennas' ground points at T_k",
+    "model_tx_height_m": "transmit antenna height in the primary model's height reference at T_k",
+    "model_rx_height_m": "receive antenna height in the primary model's height reference at T_k",
+    "propagation_mode": "the primary model's propagation mode at T_k",
+    "time_at_min_s": "time of the worst sample",
+    "time_at_max_s": "time of the best sample",
+}
+for _label, _what in (("min", "worst"), ("max", "best")):
+    for _stem, _unit, _attr in _SAMPLE_TERMS:
+        _COLUMN_DOCS[f"{_stem}_at_{_label}_{_unit}"] = (
+            f"{_stem.replace('_', ' ')} at the {_what} sample"
+        )
+_COLUMN_DOCS["flags"] = "flags that apply to the row (see the manifest for their meaning)"
+_ORDER = [
+    "link_id",
+    "step",
+    "time_s",
+    "samples",
+    "rx_power_min_dbm",
+    "rx_power_mean_dbm",
+    "rx_power_max_dbm",
+    "snr_min_db",
+    "snr_mean_db",
+    "snr_max_db",
+    "margin_min_db",
+    "margin_mean_db",
+    "margin_max_db",
+    "noise_power_dbm",
+    "system_noise_temperature_k",
+    "tx_power_dbm",
+    "tx_feeder_loss_db",
+    "rx_feeder_loss_db",
+    *(name for name, _ in _SLOW_COLUMNS),
+    "propagation_mode",
+]
+for _label in ("min", "max"):
+    _ORDER.append(f"time_at_{_label}_s")
+    _ORDER += [f"{stem}_at_{_label}_{unit}" for stem, unit, _ in _SAMPLE_TERMS]
+_ORDER.append("flags")
+RESULT_COLUMNS: tuple[str, ...] = tuple(_ORDER)
+
+
+def _table(link_id: str, rows: LinkRows) -> ResultsTable:
+    n = len(rows.flags)
+    columns: list[Column] = []
+    for name in RESULT_COLUMNS:
+        doc = _COLUMN_DOCS[name]
+        if name == "link_id":
+            columns.append(Column(name, Kind.STRING, np.array([link_id] * n, dtype=object), doc))
+        elif name == "propagation_mode":
+            columns.append(Column(name, Kind.STRING, rows.values[name], doc))
+        elif name == "flags":
+            columns.append(Column(name, Kind.FLAGS, rows.flags, doc))
+        elif name in ("step", "samples"):
+            columns.append(Column(name, Kind.INT64, rows.values[name], doc))
+        else:
+            columns.append(Column(name, Kind.FLOAT64, rows.values[name], doc))
+    return ResultsTable(tuple(columns))
+
+
+# --------------------------------------------------------------------------
+# The run
+# --------------------------------------------------------------------------
+
+
+def _model_flag_texts(flags: set[str]) -> dict[str, str]:
+    """Descriptions of the model flags that occurred, for the manifest."""
+    texts = {
+        "out_of_envelope_frequency": "frequency outside the model's validity envelope",
+        "out_of_envelope_height": "an antenna height outside the model's validity envelope",
+        "out_of_envelope_distance": "distance outside the model's validity envelope",
+        "out_of_envelope_time_percent": "time percentage outside the model's validity envelope",
+        "p528_not_computed": "the P.528 reference implementation refused the inputs",
+        "p528_missing_input": "a P.528 input was missing",
+        "p528_warning_diffraction_troposcatter": "P.528 warning: the diffraction and "
+        "troposcatter models may not be consistent (WARNING__DFRAC_TROPO_REGION)",
+        "p528_warning_height_limit": "P.528 warning: a terminal is above the 20 km limit of the "
+        "Recommendation; informative only (WARNING__HEIGHT_LIMIT_H_1/2)",
+    }
+    out: dict[str, str] = {}
+    for flag in flags:
+        if flag == "model_inputs_missing":
+            out[flag] = "an antenna position or attitude is missing at the step centre"
+            continue
+        model_id, _, rest = flag.partition("_out_of_envelope_")
+        if rest:
+            out[flag] = f"{model_id}: {texts['out_of_envelope_' + rest]}"
+            continue
+        for key, text in texts.items():
+            if flag.endswith(key):
+                out[flag] = f"{flag[: -len(key) - 1]}: {text}"
+                break
+        else:
+            out[flag] = flag
+    return out
+
+
+@dataclass(frozen=True)
+class RunOutput:
+    table: ResultsTable
+    manifest: dict[str, object]
+    """Everything except the run time and the results file hash, added when stored."""
+    run_id: str
+
+
+def software_versions() -> dict[str, str]:
+    """Versions that determine the results (design doc 13.1). Module attributes, not
+    package metadata, so the frozen executable reports the same values."""
+    import numpy
+    import pydantic
+    import pyproj
+    import scipy
+
+    versions = {
+        "link-lyrebird": __version__,
+        "python": ".".join(str(v) for v in sys.version_info[:3]),
+        "numpy": numpy.__version__,
+        "scipy": scipy.__version__,
+        "pyproj": pyproj.__version__,
+        "proj": pyproj.proj_version_str,
+        "pydantic": pydantic.VERSION,
+    }
+    try:
+        import importlib
+
+        versions["pyarrow"] = str(importlib.import_module("pyarrow").__version__)
+    except ImportError:
+        versions["pyarrow"] = "not installed"
+    return versions
+
+
+def _pattern_info(pattern: GainPattern) -> dict[str, object]:
+    info = pattern.info
+    return {
+        "name": info.name,
+        "quantity": info.quantity.value,
+        "provenance": info.provenance.value,
+        "frequency_hz": info.frequency_hz,
+        "band_hz": None if info.band is None else [info.band.low_hz, info.band.high_hz],
+        "approximation": info.approximation,
+        "sha256": info.sha256,
+    }
+
+
+def _selection_record(selected: Selected) -> dict[str, object]:
+    model, selection = selected.model, selected.selection
+    takes_percent = "time_percent" in model.parameters.accepted
+    return {
+        "model": model.id,
+        "standard": model.standard,
+        "implementation": model.implementation,
+        "time_percent": _time_percent(selected),
+        "time_percent_source": None
+        if not takes_percent
+        else "scenario"
+        if selection.time_percent is not None
+        else "default: the median (design doc 6.3)",
+        "polarisation": selection.polarisation,
+        "msl_datum": selection.msl_datum,
+        "height_reference": model.height_reference,
+        "envelope_source": model.envelope.source,
+        "rate": "slow: once per analysis step at its centre, applied as the excess over "
+        "free space (decision 0011)"
+        if model.slow
+        else "fast (decision 0011)",
+    }
+
+
+def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
+    """Compute every link of a scenario (see the module docstring).
+
+    ``strict``: refuse any model call outside its validity envelope instead
+    of flagging it (design doc 10.2; the default for automated test runs).
+    """
+    doc = scenario.document
+    link_models = {link.id: _models(link) for link in doc.links}
+    slow_links = [lid for lid, chosen in link_models.items() if any(s.model.slow for s in chosen)]
+    if slow_links and doc.scenario.analysis_step_s is None:
+        raise RunError(
+            f"link {slow_links[0]!r} uses a slow model, which needs scenario.analysis_step: "
+            "the error-budget default for slow terms arrives with terrain in Stage 8 "
+            "(decisions 0011, 0014)"
+        )
+    try:
+        table = scenario_leap_seconds(scenario)
+        epoch_gps_ns = datetime_to_gps_ns(doc.scenario.epoch_utc, table)
+    except LeapSecondError as exc:
+        raise RunError(f"scenario.leap_seconds / epoch_utc: {exc}") from exc
+    on_links = sorted({ref.split("/")[0] for link in doc.links for ref in (link.tx, link.rx)})
+    logs = _ingest(scenario, on_links, table, epoch_gps_ns)
+    timelines = _timelines(scenario, logs, epoch_gps_ns)
+    tracks = {pid: _track(scenario, _platform(scenario, pid), logs, timelines) for pid in on_links}
+    slow_tracks = (
+        {
+            pid: _track(scenario, _platform(scenario, pid), logs, timelines, timelines.analysis_t_s)
+            for pid in on_links
+        }
+        if slow_links
+        else {}
+    )
+    lo, hi = window_bounds(timelines.fast_t_s, timelines.analysis_t_s, timelines.analysis_step_s)
+    model_flags: set[str] = set()
+    patterns: dict[str, GainPattern] = {}
+    expiry_ns = table.expiry_gps_ns()
+    assumption_used = table.assume_none_after_expiry and (
+        epoch_gps_ns >= expiry_ns
+        or any(bool(t.provenance.get("leap_second_assumption_used")) for t in logs.values())
+    )
+
+    def row_flags(analysis_t: FloatArray) -> list[set[str]]:
+        rows: list[set[str]] = [set() for _ in range(analysis_t.size)]
+        if assumption_used:
+            instants = epoch_gps_ns + np.rint(analysis_t * 1e9).astype(np.int64)
+            for i in np.flatnonzero(instants >= expiry_ns):
+                rows[i].add("leap_second_assumed")
+        return rows
+
+    tables: list[ResultsTable] = []
+    link_records: list[dict[str, object]] = []
+    for link in doc.links:
+        tx = _end(scenario, link.tx, patterns)
+        rx = _end(scenario, link.rx, patterns)
+        radios = _radios(link, tx, rx)
+        terms = fast_terms(
+            tx, rx, tracks[tx.platform_id], tracks[rx.platform_id], link.frequency_hz, radios
+        )
+        constant = frozenset(
+            {f"tx_{f.value}" for f in tx.pattern.flags(link.frequency_hz)}
+            | {f"rx_{f.value}" for f in rx.pattern.flags(link.frequency_hz)}
+        )
+        chosen = link_models[link.id]
+        slow = None
+        if link.id in slow_links:
+            slow = slow_terms(
+                link,
+                chosen,
+                tx,
+                rx,
+                slow_tracks[tx.platform_id],
+                slow_tracks[rx.platform_id],
+                timelines.analysis_t_s,
+                dict(doc.environment.geoid_grids),
+                strict,
+            )
+            assert slow is not None
+            apply_slow_terms(terms, slow, lo, hi)
+            for step_flags in slow.flags:
+                model_flags |= step_flags
+        rows = aggregate_link(terms, radios, timelines, constant, row_flags, slow)
+        tables.append(_table(link.id, rows))
+        link_records.append(
+            {
+                "id": link.id,
+                "tx": link.tx,
+                "rx": link.rx,
+                "frequency_hz": link.frequency_hz,
+                "margin_mode": radios.margin_mode,
+                "required_snr_db": radios.required_snr_db,
+                "sensitivity_dbm": radios.sensitivity_dbm,
+                "noise": None
+                if radios.noise is None
+                else {
+                    "system_temperature_k": radios.noise.system_temperature_k,
+                    "bandwidth_hz": radios.noise.bandwidth_hz,
+                    "noise_power_dbm": radios.noise.noise_power_dbm,
+                },
+                "cross_polar_cap_db": min(
+                    tx.antenna.cross_polar_limit_db, rx.antenna.cross_polar_limit_db
+                ),
+                "propagation": {
+                    "primary": _selection_record(chosen[0]),
+                    "additional": [_selection_record(s) for s in chosen[1:]],
+                    "strict": strict,
+                },
+                "tx_pattern": _pattern_info(tx.pattern),
+                "rx_pattern": _pattern_info(rx.pattern),
+            }
+        )
+    results = ResultsTable.concat(tables)
+
+    inputs: list[InputFile] = []
+    scenario_sha, scenario_size = _hash_file(scenario.source)
+    for platform_id, trajectory in sorted(logs.items()):
+        src = trajectory.source
+        inputs.append(InputFile(f"log {platform_id}", src.path, src.sha256, src.size_bytes))
+    for ref, pattern in sorted(patterns.items()):
+        if pattern.info.sha256 is not None:
+            path = Path(pattern.info.name)
+            inputs.append(InputFile(f"pattern {ref}", path, *_hash_file(path)))
+    for name, path in sorted(doc.environment.geoid_grids.items()):
+        if path.is_file():
+            inputs.append(InputFile(f"geoid grid {name}", path, *_hash_file(path)))
+    if doc.scenario.leap_seconds.file is not None:
+        path = doc.scenario.leap_seconds.file
+        inputs.append(InputFile("leap seconds", path, *_hash_file(path)))
+    versions = software_versions()
+    identity = {
+        "manifest_version": MANIFEST_VERSION,
+        "scenario_sha256": scenario_sha,
+        "inputs": [[f.role, f.sha256] for f in inputs],
+        "software": versions,
+    }
+    inputs_sha256 = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    run_id = inputs_sha256[:16]
+    manifest: dict[str, object] = {
+        "manifest_version": MANIFEST_VERSION,
+        "run_id": run_id,
+        "inputs_sha256": inputs_sha256,
+        "software": versions,
+        "scenario": {
+            "path": str(scenario.source),
+            "sha256": scenario_sha,
+            "size_bytes": scenario_size,
+            "name": doc.scenario.name,
+            "epoch_utc": doc.scenario.epoch_utc.isoformat().replace("+00:00", "Z"),
+            "text": scenario.source.read_text(encoding="utf-8"),
+        },
+        "inputs": [
+            {"role": f.role, "path": str(f.path), "sha256": f.sha256, "size_bytes": f.size_bytes}
+            for f in inputs
+        ],
+        "timeline": timelines.describe(),
+        "leap_seconds": {**table.describe(), "assumption_used": assumption_used},
+        "platforms": [
+            {
+                "id": pid,
+                "kind": "log" if pid in logs else "fixed",
+                "provenance": logs[pid].provenance if pid in logs else None,
+            }
+            for pid in on_links
+        ],
+        "links": link_records,
+        "flags": dict(sorted({**FLAG_DESCRIPTIONS, **_model_flag_texts(model_flags)}.items())),
+        "columns": {c.name: c.description for c in results.columns},
+    }
+    return RunOutput(results, manifest, run_id)

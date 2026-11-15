@@ -189,7 +189,7 @@ Every antenna is a phase-centre position, a mounting rotation, a gain pattern on
 | Two principal cuts (MSI/Planet and similar) | Reconstructed to 3D by a named method; flagged as an approximation, least accurate away from the principal planes |
 | Parametric | Isotropic, ideal dipole, ITU-R F.1336 (omni and sector), ITU-R F.699 (dish) |
 
-- Pattern files are read in rflink's own CSV layouts, `grid-3d` and `two-cut`, which state every angle convention; adapters for vendor formats follow when their specifications and sample files are available. Two cuts are reconstructed by the method `rflink-two-cut-blend-1`, pending the owner's choice of method (decision 0012).
+- Pattern files are read in link-lyrebird's own CSV layouts, `grid-3d` and `two-cut`, which state every angle convention; adapters for vendor formats follow when their specifications and sample files are available. Two cuts are reconstructed by the method `lyrebird-two-cut-blend-1`, pending the owner's choice of method (decision 0012).
 
 ### Polarisation
 
@@ -541,7 +541,7 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 
 ### Windows executable
 
-- The release artefact for Windows is a self-contained folder with `rflink.exe`: the Python runtime, the core, native libraries (GDAL, PROJ, propagation libraries), the server and the viewer bundle. Nothing needs installing and no administrator rights are needed.
+- The release artefact for Windows is a self-contained folder with `lyrebird.exe`: the Python runtime, the core, native libraries (GDAL, PROJ, propagation libraries), the server and the viewer bundle. Nothing needs installing and no administrator rights are needed.
 - A one-folder bundle is preferred to a single-file executable, which unpacks to a temporary directory on every start and is more often blocked by security tooling.
 - The executable provides the same CLI as the Python package. With no arguments it starts the local server and opens the viewer.
 - The viewer opens in an embedded window using the system WebView2 runtime, with an option to use the default browser instead. Target machines without WebView2 need the browser option or a bundled fixed-version runtime.
@@ -634,4 +634,4 @@ These need a decision before or during the first vertical slice.
 - [ ] Is the WebView2 runtime present on the target Windows machines, or must the viewer use the default browser or a bundled runtime?
 - [ ] Windows versions to support, GPU constraints, and whether code signing or application allowlisting is required on target machines.
 - [ ] Is an STK licence available for cross-checking a reference scenario?
-- [x] Project name and repository home: link-lyrebird, `github.com/dekmeister/link-lyrebird` (decision 0015). The code still uses `rflink` until the rename.
+- [x] Project name and repository home: link-lyrebird, `github.com/dekmeister/link-lyrebird` (decision 0015). The Python package is `link_lyrebird` and the command is `lyrebird`.

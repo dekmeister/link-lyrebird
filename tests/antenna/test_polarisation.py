@@ -20,8 +20,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from scipy.spatial.transform import Rotation
 
-from rflink.antenna import Polarisation, field_vector, mismatch_loss_db
-from rflink.geometry import (
+from link_lyrebird.antenna import Polarisation, field_vector, mismatch_loss_db
+from link_lyrebird.geometry import (
     Attitude,
     Mounting,
     antenna_position_ecef,
@@ -29,7 +29,7 @@ from rflink.geometry import (
     ecef_vector_to_ned,
     geodetic_to_ecef,
 )
-from rflink.scenario.schema import DEFAULT_CROSS_POLAR_LIMIT_DB
+from link_lyrebird.scenario.schema import DEFAULT_CROSS_POLAR_LIMIT_DB
 
 TOL_DB = 1e-9
 HALF_DB = 10.0 * math.log10(2.0)

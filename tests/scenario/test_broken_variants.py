@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from rflink.scenario import (
+from link_lyrebird.scenario import (
     ScenarioError,
     ScenarioReferenceError,
     ScenarioSchemaError,
