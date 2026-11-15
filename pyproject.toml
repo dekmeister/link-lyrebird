@@ -17,7 +17,12 @@ classifiers = [
 ]
 # Core dependency set. Every entry here is checked by tools/licence_guard.py,
 # which fails on GPL or AGPL licences anywhere in the resolved tree.
-dependencies = []
+# Licences and reasons: docs/decisions/0005-stage-1-dependencies.md.
+dependencies = [
+    "numpy>=2.0",
+    "pydantic>=2.7,<3",
+    "PyYAML>=6.0",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -27,6 +32,7 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
     "packaging>=24.2",
+    "types-PyYAML>=6.0",
 ]
 # Build-time only; never imported by the core. See docs/decisions/0001-freezing-tool.md.
 freeze = [
