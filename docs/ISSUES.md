@@ -13,12 +13,12 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-001 | LGPL and other weak-copyleft licences in the core | Open: owner decision | Any stage that adds an LGPL dependency |
 | ISSUE-002 | CI has never run; nothing tested on Windows | Open | The next merge after the GitHub repository exists |
 | ISSUE-003 | Frozen-test firewall block is not proven to work | Open | Stage 0 CI exit criteria |
-| ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Open: proposal | Each stage's traceability |
+| ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
 | ISSUE-006 | No dependency lock file to check the licence inventory against | Open: deferred | Stage 14 |
 | ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: owner decision | None |
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Open | None |
-| ISSUE-009 | Verification matrix sorts IDs as text | Open: minor | None |
+| ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
 
@@ -73,6 +73,17 @@ verbatim in `docs/conventions-architecture.md`, under the section its ID
 names. Until then, edit the design doc by extending existing bullets or
 appending new ones at the end of a section.
 
+Closed 2026-11-15 on branch `fix/requirement-registry`.
+`tools/verification_matrix.py` now fails when a registered statement is not
+found, as a verbatim excerpt, in the section its identifier names (ignoring
+only Markdown emphasis, backslash escapes, case and white space), and when an
+identifier's section disagrees with its `section` field. The unit test
+`test_project_registry_matches_design_doc` runs the check on every test run.
+Two Stage 0 entries were abridged with a full stop where the design doc
+sentence continues; they are now verbatim excerpts. Inserting a bullet above
+a registered one still changes which number a statement "should" have, but
+the registry keeps pointing at the right text, which is what matters.
+
 ## ISSUE-005: `build_exe.py --online` is documented but not implemented
 
 Raised 2026-11-15, Stage 0.
@@ -119,3 +130,6 @@ Raised 2026-11-15, Stage 0.
 Within a stage, `docs/verification-status.md` orders rows by string, so
 `CONV-12.7-02` sorts before `CONV-2-07`. This is cosmetic. Fix it by sorting
 on the numeric parts of the section.
+
+Closed 2026-11-15 on branch `fix/requirement-registry`: rows are ordered by
+stage, then numerically by section and statement number.
