@@ -153,6 +153,20 @@ def _describe(dimension: Dimension) -> str:
     return f"{dimension.value} units: {', '.join(accepted_units(dimension))}"
 
 
+def _unknown_unit(symbol: str, dimension: Dimension, where: str) -> str:
+    """Message for an unknown unit, with a hint if it belongs to another dimension."""
+    hint = ""
+    for other, units in _UNITS.items():
+        if other is not dimension and symbol in units:
+            hint = f"; {symbol!r} is a {other.value} unit"
+            break
+    else:
+        close = [s for s in _UNITS[dimension] if s.casefold() == symbol.casefold()]
+        if close:
+            hint = f"; unit symbols are case-sensitive, did you mean {close[0]!r}?"
+    return f"unknown {dimension.value} unit {symbol!r}{where}{hint} ({_describe(dimension)})"
+
+
 def parse_quantity(text: object, dimension: Dimension) -> float:
     """Parse a quantity string and return its value in the dimension's internal unit.
 
@@ -179,18 +193,7 @@ def parse_quantity(text: object, dimension: Dimension) -> float:
         raise UnitError(f"a unit is required: {text!r} has no unit ({_describe(dimension)})")
     unit = _UNITS[dimension].get(symbol)
     if unit is None:
-        hint = ""
-        for other, units in _UNITS.items():
-            if other is not dimension and symbol in units:
-                hint = f"; {symbol!r} is a {other.value} unit"
-                break
-        else:
-            close = [s for s in _UNITS[dimension] if s.casefold() == symbol.casefold()]
-            if close:
-                hint = f"; unit symbols are case-sensitive, did you mean {close[0]!r}?"
-        raise UnitError(
-            f"unknown {dimension.value} unit {symbol!r} in {text!r}{hint} ({_describe(dimension)})"
-        )
+        raise UnitError(_unknown_unit(symbol, dimension, f" in {text!r}"))
     number = Decimal(match["number"])
     if not math.isfinite(float(number)):
         raise UnitError(f"value is not finite: {text!r}")
@@ -198,3 +201,22 @@ def parse_quantity(text: object, dimension: Dimension) -> float:
     if not math.isfinite(value):
         raise UnitError(f"value is not finite after conversion to {unit.internal}: {text!r}")
     return value
+
+
+_ARRAY_DIMENSIONS = (Dimension.LENGTH, Dimension.DURATION, Dimension.FREQUENCY, Dimension.ANGLE)
+
+
+def column_scale(symbol: str, dimension: Dimension) -> float:
+    """Factor that converts values in unit ``symbol`` to the internal unit.
+
+    For the dimensions whose units differ only by a factor (length, duration,
+    frequency, angle), so that a log column can be converted as a whole
+    array: ``internal = values * column_scale("ft", Dimension.LENGTH)``.
+    Raises :class:`UnitError` for an unknown symbol or another dimension.
+    """
+    if dimension not in _ARRAY_DIMENSIONS:
+        raise UnitError(f"{dimension.value} columns cannot be converted by a scale factor")
+    unit = _UNITS[dimension].get(symbol)
+    if unit is None:
+        raise UnitError(_unknown_unit(symbol, dimension, ""))
+    return unit.convert(Decimal(1))

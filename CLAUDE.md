@@ -35,6 +35,9 @@ python tools/licence_guard.py          # dependency licence check
 python tools/verification_matrix.py    # rebuild docs/verification-status.md
 rflink validate <scenario.yaml>        # schema check
 rflink run <scenario.yaml>             # compute a run
+rflink position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
+                                       # convert one position (CRS, datum, lever arm)
+rflink log-summary <scenario.yaml> <platform>  # read one log as a run would
 python tools/build_exe.py              # Windows one-folder bundle (default, offline)
 python tools/build_exe.py --online     # opt-in bundle with Cesium online services
 pytest -m frozen                       # run tests against the built executable

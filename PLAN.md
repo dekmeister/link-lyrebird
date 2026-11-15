@@ -17,7 +17,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 1 | Units, quantities and scenario schema | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen check |
 | 2 | Geodesy and frames | Merged; CI pending (decision 0003). Local Linux gate passes with reference data, including the frozen check |
 | 3 | Attitude, lever arms and look angles | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for SciPy |
-| 4 | Log ingestion and timeline | Not started |
+| 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-timeline rate and gap limit have no defaults yet (decision 0010) |
 | 5 | Antenna patterns and polarisation | Not started |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Not started |
 | 7 | Propagation plugin framework and P.528 | Not started |
@@ -143,6 +143,7 @@ blocked. Each stage adds the check for what it introduced:
 | 1 | `rflink.exe validate` accepts the example scenario and rejects a broken one |
 | 2 | A datum transformation and a geoid conversion succeed (proves PROJ data files are bundled) |
 | 3 | `rflink.exe position` with an attitude and lever arm matches the unfrozen result (proves SciPy is bundled; added because SciPy is a native library) |
+| 4 | `rflink.exe log-summary` reads a synthetic CSV log and matches the unfrozen result (added because Stage 4 adds a file format) |
 | 6 | `rflink.exe run` matches the unfrozen run on the same machine byte for byte |
 | 7 | A P.528 scenario runs (proves the native propagation library loads) |
 | 8 | A terrain scenario reads a GeoTIFF DEM and a GeoPackage (proves GDAL drivers and data are bundled) |
@@ -607,7 +608,7 @@ Depends on the chosen visual direction from the design exploration.
 | Question | Blocks |
 | --- | --- |
 | First real log formats and what they report | Stage 4 (beyond the generic CSV adapter) |
-| Fast-timeline rate and default gap limit | Stage 4 |
+| Fast-timeline rate and default gap limit (Stage 4 built without defaults; decision 0010) | Stage 6 |
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method | Stage 5 |
 | P.528 binding approach | Stage 7 |
