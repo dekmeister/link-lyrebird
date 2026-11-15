@@ -3,6 +3,12 @@
 Inputs:
 
 - ``docs/requirements.toml``: every registered design doc statement.
+- ``docs/conventions-architecture.md``: the design doc. Each registered
+  statement must still appear in it, under the section its identifier names
+  (ISSUE-004). The comparison ignores Markdown emphasis (``**``), backslash
+  escapes, letter case and runs of white space; anything else that differs is
+  an error, so editing a registered statement in the design doc forces the
+  registry to be reviewed in the same change.
 - One or more requirement reports written by ``pytest --req-report PATH``
   (for example one from Linux and one from Windows CI). With no reports, every
   requirement is listed as unverified.
@@ -21,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tomllib
 from collections.abc import Sequence
@@ -30,6 +37,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY = REPO_ROOT / "docs" / "requirements.toml"
+DEFAULT_DESIGN_DOC = REPO_ROOT / "docs" / "conventions-architecture.md"
 DEFAULT_OUTPUT = REPO_ROOT / "docs" / "verification-status.md"
 
 
@@ -43,6 +51,22 @@ class Requirement:
     section: str
     stage: int
     text: str
+
+    @property
+    def sort_key(self) -> tuple[int, tuple[int, ...], int, str]:
+        """Order by stage, then numerically by section and statement number.
+
+        ``CONV-2-07`` sorts before ``CONV-12.7-02`` (ISSUE-009). Identifiers
+        that do not follow the scheme sort after those that do, by text.
+        """
+        match = _ID_PARTS.match(self.id)
+        if match is None:
+            return (self.stage, (sys.maxsize,), sys.maxsize, self.id)
+        section = tuple(int(part) for part in match["section"].split("."))
+        return (self.stage, section, int(match["number"]), self.id)
+
+
+_ID_PARTS = re.compile(r"^[A-Z]+-(?P<section>\d+(?:\.\d+)*)-(?P<number>\d+)$")
 
 
 @dataclass
@@ -78,9 +102,74 @@ def load_registry(path: Path) -> list[Requirement]:
             raise MatrixError(f"{path}: requirement #{index + 1} is missing {exc}") from exc
         if req.id in seen:
             raise MatrixError(f"{path}: duplicate requirement {req.id!r}")
+        match = _ID_PARTS.match(req.id)
+        if match is not None and match["section"] != req.section:
+            raise MatrixError(
+                f"{path}: requirement {req.id!r} names section {match['section']} "
+                f"but declares section = {req.section!r}"
+            )
         seen.add(req.id)
         requirements.append(req)
     return requirements
+
+
+def normalise_statement(text: str) -> str:
+    """Reduce text to the form used to compare registry and design doc statements."""
+    text = text.replace("**", "")
+    text = re.sub(r"\\(.)", r"\1", text)
+    return " ".join(text.split()).casefold()
+
+
+def design_doc_sections(text: str) -> dict[str, str]:
+    """Split the design doc into numbered sections, normalised for comparison.
+
+    A top-level section ``N`` is the text after ``## N. Title`` up to its first
+    ``###`` subsection (statements made directly in the section). Subsection
+    ``N.k`` is the k-th ``###`` heading in section ``N`` up to the next heading.
+    Headings inside fenced code blocks are ignored.
+    """
+    sections: dict[str, list[str]] = {}
+    current: str | None = None
+    top: str | None = None
+    subsection = 0
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        if not in_fence:
+            top_match = re.match(r"^## (\d+)\.\s", line)
+            if top_match:
+                top = top_match.group(1)
+                subsection = 0
+                current = top
+                sections[current] = []
+                continue
+            if line.startswith("### ") and top is not None:
+                subsection += 1
+                current = f"{top}.{subsection}"
+                sections[current] = []
+                continue
+            if line.startswith("## "):
+                current = top = None
+                continue
+        if current is not None:
+            sections[current].append(line)
+    return {key: normalise_statement("\n".join(lines)) for key, lines in sections.items()}
+
+
+def check_against_design_doc(requirements: Sequence[Requirement], doc_text: str) -> list[str]:
+    """Return one problem per registered statement not found in its design doc section."""
+    sections = design_doc_sections(doc_text)
+    problems: list[str] = []
+    for req in requirements:
+        body = sections.get(req.section)
+        if body is None:
+            problems.append(f"{req.id}: the design doc has no section {req.section}")
+        elif normalise_statement(req.text) not in body:
+            problems.append(
+                f"{req.id}: statement not found in design doc section {req.section}: {req.text!r}"
+            )
+    return problems
 
 
 def load_report(path: Path) -> dict[str, Any]:
@@ -146,7 +235,7 @@ def render(
         "| Requirement | Stage | Statement | Status | Passed | Failed | Skipped |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
-    ordered = sorted(requirements, key=lambda r: (r.stage, r.id))
+    ordered = sorted(requirements, key=lambda r: r.sort_key)
     for req in ordered:
         ev = evidence[req.id]
         lines.append(
@@ -182,6 +271,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
+        "--design-doc",
+        type=Path,
+        default=DEFAULT_DESIGN_DOC,
+        help="design doc that every registered statement must appear in",
+    )
+    parser.add_argument(
         "--report",
         type=Path,
         action="append",
@@ -193,6 +288,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     report_paths: list[Path] = args.report or []
     try:
         requirements = load_registry(args.registry)
+        try:
+            doc_text = args.design_doc.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise MatrixError(f"{args.design_doc}: cannot read design doc: {exc}") from exc
+        problems = check_against_design_doc(requirements, doc_text)
+        if problems:
+            raise MatrixError(
+                f"{args.registry}: registry does not match {args.design_doc}:\n  "
+                + "\n  ".join(problems)
+            )
         reports = [(path, load_report(path)) for path in report_paths]
         evidence = collect(requirements, reports)
     except MatrixError as exc:

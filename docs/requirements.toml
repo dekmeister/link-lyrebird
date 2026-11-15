@@ -7,6 +7,17 @@
 # seventh subsection of section 12), and <nn> numbers the statements in that
 # section in document order.
 #
+# Statements are counted in document order: each list item is one statement,
+# and in prose each sentence is one. Section N alone means the statements made
+# directly under "## N." before its first "###" subsection.
+#
+# `text` is a verbatim excerpt of the statement. tools/verification_matrix.py
+# fails if it is not found in the section the identifier names, ignoring only
+# Markdown emphasis, backslash escapes, letter case and white space (ISSUE-004).
+# When a registered statement is edited in the design doc, update its text here
+# in the same change, and check the identifier still points at the intended
+# statement.
+#
 # Identifiers are added when their stage starts. Tests cite them with
 # @pytest.mark.req("<id>"); an identifier that is not listed here is a
 # collection error. tools/verification_matrix.py lists every entry here and
@@ -22,7 +33,7 @@ text = "Offline by default. The core never makes a network call."
 id = "CONV-12.7-02"
 section = "12.7"
 stage = 0
-text = "A one-folder bundle is preferred to a single-file executable."
+text = "A one-folder bundle is preferred to a single-file executable"
 
 [[requirement]]
 id = "CONV-12.7-05"
@@ -40,7 +51,7 @@ text = "An executable is built and smoke-tested in CI from the first stage onwar
 id = "CONV-15.1-01"
 section = "15.1"
 stage = 0
-text = "No GPL or AGPL code is imported by the core."
+text = "No GPL or AGPL code is imported by the core"
 
 [[requirement]]
 id = "CONV-15.1-05"
