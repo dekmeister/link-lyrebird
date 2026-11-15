@@ -14,6 +14,7 @@ from rflink.units.quantities import (
     Dimension,
     UnitError,
     accepted_units,
+    column_scale,
     internal_unit,
     parse_quantity,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "FloatArray",
     "UnitError",
     "accepted_units",
+    "column_scale",
     "db_to_ratio",
     "dbm_to_dbw",
     "dbm_to_w",

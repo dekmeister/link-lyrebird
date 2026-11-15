@@ -38,6 +38,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate.add_argument("scenario", type=Path, help="scenario file (YAML)")
 
+    summary = commands.add_parser(
+        "log-summary",
+        help="read one platform's log and summarise it",
+        description="Read a platform's log through its adapter, as a run would, and print "
+        "what was read: file hash, samples, time span on the internal timeline, sample "
+        "intervals and the conversions applied. The log file is not modified.",
+    )
+    summary.add_argument("scenario", type=Path, help="scenario file (YAML)")
+    summary.add_argument("platform", help="platform id")
+
     position = commands.add_parser(
         "position",
         help="convert one position to WGS 84 and ECEF",
@@ -173,6 +183,48 @@ def _position(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _log_summary(scenario_path: Path, platform_id: str) -> int:
+    import numpy as np
+
+    from rflink.ingest import IngestError, ingest_platform
+    from rflink.scenario import ScenarioError, load_scenario
+
+    try:
+        scenario = load_scenario(scenario_path)
+        trajectory = ingest_platform(scenario, platform_id)
+    except ScenarioError as exc:
+        print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)
+        for issue in exc.issues:
+            print(f"  {issue.format(exc.source)}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    except IngestError as exc:
+        print(f"cannot read log: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    t = trajectory.time_s
+    intervals = np.diff(t)
+    attitude = trajectory.attitude_xyzw
+    result = {
+        "platform": trajectory.platform_id,
+        "source": {
+            "path": str(trajectory.source.path),
+            "sha256": trajectory.source.sha256,
+            "size_bytes": trajectory.source.size_bytes,
+        },
+        "samples": len(trajectory),
+        "samples_with_position": int((~np.isnan(trajectory.ecef_m).any(axis=1)).sum()),
+        "samples_with_attitude": (
+            None if attitude is None else int((~np.isnan(attitude).any(axis=1)).sum())
+        ),
+        "first_time_s": float(t[0]),
+        "last_time_s": float(t[-1]),
+        "median_interval_s": float(np.median(intervals)) if intervals.size else None,
+        "largest_interval_s": float(intervals.max()) if intervals.size else None,
+        "provenance": trajectory.provenance,
+    }
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``rflink`` command and return the process exit code.
 
@@ -184,5 +236,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _validate(args.scenario)
     if args.command == "position":
         return _position(args)
+    if args.command == "log-summary":
+        return _log_summary(args.scenario, args.platform)
     parser.print_help()
     return EXIT_OK

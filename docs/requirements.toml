@@ -274,3 +274,101 @@ id = "CONV-5.1-05"
 section = "5.1"
 stage = 3
 text = "At zero mounting the antenna frame has x forward, y left and z up (body -z). The mounting rotation is given as yaw, pitch and roll in body axes, in the same 3-2-1 sense as an attitude, followed by a 180 degree turn about the rotated x axis, so a belly-mounted antenna has mounting roll 180 degrees"
+
+# Stage 4: log ingestion and timeline
+
+[[requirement]]
+id = "CONV-2-06"
+section = "2"
+stage = 4
+text = "Raw data is never altered. Resampling, decimation and interpolation are explicit, recorded steps."
+
+[[requirement]]
+id = "CONV-3.2-01"
+section = "3.2"
+stage = 4
+text = "The internal timeline is continuous seconds from a scenario epoch, with no leap seconds. The epoch is stored as a UTC timestamp."
+
+[[requirement]]
+id = "CONV-3.2-02"
+section = "3.2"
+stage = 4
+text = "Every log adapter declares its time base: UTC, GPS time, or boot-relative with a stated offset."
+
+[[requirement]]
+id = "CONV-3.2-03"
+section = "3.2"
+stage = 4
+text = "Each log source may carry a declared clock offset. Cross-vehicle alignment is an explicit, recorded input."
+
+[[requirement]]
+id = "CONV-3.2-05"
+section = "3.2"
+stage = 4
+text = "A declared clock offset is added to the log's times: true time = log time + offset"
+
+[[requirement]]
+id = "CONV-3.3-01"
+section = "3.3"
+stage = 4
+text = "Position is interpolated linearly in ECEF between samples."
+
+[[requirement]]
+id = "CONV-3.3-02"
+section = "3.3"
+stage = 4
+text = "Attitude is interpolated by quaternion SLERP. Euler angles are never interpolated."
+
+[[requirement]]
+id = "CONV-3.3-03"
+section = "3.3"
+stage = 4
+text = "No extrapolation. A gap longer than a configurable limit marks every affected time step invalid, and invalid steps propagate to the results as missing, not as zeros."
+
+[[requirement]]
+id = "CONV-3.3-04"
+section = "3.3"
+stage = 4
+text = "A time step that falls exactly on a sample takes that sample's value; a gap is the interval between two consecutive valid samples"
+
+[[requirement]]
+id = "CONV-4.1-01"
+section = "4.1"
+stage = 4
+text = "The body origin is whatever point the vehicle log reports (IMU, GNSS antenna or a datum point). Each platform declares which."
+
+[[requirement]]
+id = "CONV-4.4-03"
+section = "4.4"
+stage = 4
+text = "Heading is true, not magnetic. Adapters convert magnetic heading with a declared declination."
+
+[[requirement]]
+id = "CONV-11.2-01"
+section = "11.2"
+stage = 4
+text = "Ingest. Adapters convert each log to a trajectory in internal conventions. The raw file is hashed and left untouched."
+
+[[requirement]]
+id = "CONV-11.2-02"
+section = "11.2"
+stage = 4
+text = "Fast timeline. Trajectories are resampled to a common fast rate, set by the scenario and capped by the slowest useful log rate."
+
+[[requirement]]
+id = "CONV-11.2-06"
+section = "11.2"
+stage = 4
+text = "Aggregation. Fast terms are reduced onto the analysis step as minimum, linear mean and maximum."
+
+[[requirement]]
+id = "CONV-11.2-08"
+section = "11.2"
+stage = 4
+text = "Decimation by simply dropping samples is not used, because it aliases roll and pitch oscillations into the gain."
+
+[[requirement]]
+id = "CONV-11.2-10"
+section = "11.2"
+stage = 4
+text = "Analysis step k aggregates the fast samples in the half-open window [T_k - step/2, T_k + step/2); a step whose window is empty or holds a missing sample has no aggregate"

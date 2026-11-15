@@ -214,13 +214,101 @@ class Environment(_Model):
 # --------------------------------------------------------------------------
 
 
+ColumnName = Annotated[str, Field(min_length=1)]
+
+
+class TimeColumn(_Model):
+    """The time column of a log and how its values are written (decision 0010)."""
+
+    column: ColumnName
+    format: Literal["iso8601", "seconds", "gps_week_seconds"]
+    week_column: ColumnName | None = None
+
+    @model_validator(mode="after")
+    def _week(self) -> TimeColumn:
+        if (self.format == "gps_week_seconds") != (self.week_column is not None):
+            raise ValueError("week_column is required for, and only for, format gps_week_seconds")
+        return self
+
+
+def _unit_symbol(dimension: Dimension) -> BeforeValidator:
+    def check(value: object) -> object:
+        from rflink.units import column_scale
+
+        if not isinstance(value, str):
+            raise ValueError(f"a unit must be text, got {type(value).__name__}")
+        column_scale(value, dimension)
+        return value
+
+    return BeforeValidator(check)
+
+
+class AngleColumn(_Model):
+    column: ColumnName
+    unit: Annotated[str, _unit_symbol(Dimension.ANGLE)]
+
+
+class LengthColumn(_Model):
+    column: ColumnName
+    unit: Annotated[str, _unit_symbol(Dimension.LENGTH)]
+
+
+class Columns(_Model):
+    """Which log columns hold what, with their units.
+
+    Attitude is optional: give yaw, pitch and roll (3-2-1, true heading unless
+    the trajectory declares a magnetic declination), or the quaternion columns
+    qx, qy, qz, qw (Hamilton, body to NED), or neither.
+    """
+
+    time: TimeColumn
+    lat: AngleColumn
+    lon: AngleColumn
+    height: LengthColumn
+    yaw: AngleColumn | None = None
+    pitch: AngleColumn | None = None
+    roll: AngleColumn | None = None
+    qx: ColumnName | None = None
+    qy: ColumnName | None = None
+    qz: ColumnName | None = None
+    qw: ColumnName | None = None
+
+    @model_validator(mode="after")
+    def _attitude_groups(self) -> Columns:
+        euler = [self.yaw, self.pitch, self.roll]
+        quat = [self.qx, self.qy, self.qz, self.qw]
+        if any(v is not None for v in euler) and not all(v is not None for v in euler):
+            raise ValueError("give all of yaw, pitch and roll, or none of them")
+        if any(v is not None for v in quat) and not all(v is not None for v in quat):
+            raise ValueError("give all of qx, qy, qz and qw, or none of them")
+        if all(v is not None for v in euler) and all(v is not None for v in quat):
+            raise ValueError("give attitude as yaw, pitch and roll or as a quaternion, not both")
+        return self
+
+
 class Trajectory(_Model):
     adapter: Literal["csv_generic"]
     path: ScenarioPath
-    time_base: Literal["UTC", "GPS"]
+    time_base: Literal["UTC", "GPS", "boot"]
+    boot_epoch_utc: UtcTimestamp | None = None
+    """UTC instant at which a boot-relative log's time is zero."""
+    clock_offset_s: Annotated[Duration_s | None, Field(alias="clock_offset")] = None
+    """Added to every log time: true time = log time + clock_offset (design doc 3.2)."""
     crs: CrsCode = DEFAULT_CRS
     height_datum: DatumName
     reference_point: Annotated[str, Field(min_length=1)]
+    magnetic_declination_rad: Annotated[Angle_rad | None, Field(alias="magnetic_declination")] = (
+        None
+    )
+    """If given, the yaw column is magnetic heading: true = magnetic + declination (east +)."""
+    columns: Columns | None = None
+    """Column mapping; if omitted, the canonical layout in rflink.ingest.csv_generic."""
+
+    @model_validator(mode="after")
+    def _boot(self) -> Trajectory:
+        if (self.time_base == "boot") != (self.boot_epoch_utc is not None):
+            raise ValueError("boot_epoch_utc is required for, and only for, time_base boot")
+        return self
 
 
 class FixedPosition(_Model):
