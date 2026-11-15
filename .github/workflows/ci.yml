@@ -29,15 +29,19 @@ jobs:
           uv export --frozen --extra dev --no-emit-project -o build/requirements.txt
           python -m pip install --require-hashes -r build/requirements.txt
           python -m pip install --no-deps -e .
-      - name: Build the P.528 library (decision 0014)
-        shell: bash
+      - name: Build the P.528 library (decision 0014, Linux, g++)
+        if: runner.os != 'Windows'
+        run: python tools/build_p528.py
+      # A native cmd step: quoting the vcvars64.bat path through Git Bash's
+      # "cmd //c" passed the quote marks on literally and failed in the first CI run.
+      - name: Build the P.528 library (decision 0014, Windows, MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
-            cmd //c "call \"$vs\\VC\\Auxiliary\\Build\\vcvars64.bat\" && python tools/build_p528.py"
-          else
-            python tools/build_p528.py
-          fi
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          if not defined VS (echo Visual Studio with the C++ tools was not found & exit /b 1)
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          python tools/build_p528.py
       - name: Ruff
         run: |
           ruff check .
@@ -81,15 +85,19 @@ jobs:
           uv export --frozen --extra dev --extra freeze --no-emit-project -o build/requirements.txt
           python -m pip install --require-hashes -r build/requirements.txt
           python -m pip install --no-deps -e .
-      - name: Build the P.528 library (decision 0014)
-        shell: bash
+      - name: Build the P.528 library (decision 0014, Linux, g++)
+        if: runner.os != 'Windows'
+        run: python tools/build_p528.py
+      # A native cmd step: quoting the vcvars64.bat path through Git Bash's
+      # "cmd //c" passed the quote marks on literally and failed in the first CI run.
+      - name: Build the P.528 library (decision 0014, Windows, MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
-            cmd //c "call \"$vs\\VC\\Auxiliary\\Build\\vcvars64.bat\" && python tools/build_p528.py"
-          else
-            python tools/build_p528.py
-          fi
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          if not defined VS (echo Visual Studio with the C++ tools was not found & exit /b 1)
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          python tools/build_p528.py
       - name: Licence guard (core and build)
         run: python tools/licence_guard.py --build --inventory build/licence-inventory-build.md
       - name: Build one-folder bundle
