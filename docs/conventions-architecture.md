@@ -179,6 +179,7 @@ Every antenna is a phase-centre position, a mounting rotation, a gain pattern on
 - Lookup is bilinear interpolation of dB values over theta and phi. A grid coarser than a set limit raises a warning.
 - Patterns are tagged with frequency. Using a pattern outside a declared band around its frequency raises a warning.
 - Each pattern records its provenance: datasheet, measured in isolation, or measured or simulated as installed. Free-space patterns on an airframe can be wrong by many dB, so results show which kind was used.
+- A grid step over 5 degrees is coarse; a pattern's values at each pole may differ across phi by at most 0.01 dB; grid values are finite, and a parametric pattern carries the provenance `parametric` (decision 0012).
 
 ### Pattern sources
 
@@ -187,6 +188,8 @@ Every antenna is a phase-centre position, a mounting rotation, a gain pattern on
 | Full 3D grid (CSV, NSMA, simulation exports) | Preferred; used as supplied |
 | Two principal cuts (MSI/Planet and similar) | Reconstructed to 3D by a named method; flagged as an approximation, least accurate away from the principal planes |
 | Parametric | Isotropic, ideal dipole, ITU-R F.1336 (omni and sector), ITU-R F.699 (dish) |
+
+- Pattern files are read in rflink's own CSV layouts, `grid-3d` and `two-cut`, which state every angle convention; adapters for vendor formats follow when their specifications and sample files are available. Two cuts are reconstructed by the method `rflink-two-cut-blend-1`, pending the owner's choice of method (decision 0012).
 
 ### Polarisation
 
@@ -199,6 +202,7 @@ L_{pol} = -10 \log_{10} \left| \hat{\mathbf{e}}_{tx} \cdot \hat{\mathbf{e}}_{rx}
 
 - The loss is capped at a configurable cross-polar discrimination per antenna (default 20 dB), because real antennas are never perfectly polarised and an uncapped model predicts unrealistic nulls.
 - Full complex patterns (separate theta and phi field components with phase) are a later extension. The pattern data structure reserves space for them.
+- Each polarisation vector is the antenna's transmit field toward the other antenna, so e\_rx\* above is the receiver's transmit-mode vector; a linear reference axis along the line of sight leaves the loss undefined (null). A link's cap is the smaller of its two antennas' cross-polar limits (decision 0012).
 
 ## 6. Conventions: link budget
 
