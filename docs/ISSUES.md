@@ -19,6 +19,7 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: owner decision | None |
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Open | None |
 | ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
+| ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: owner decision | Users of those datums |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
 
@@ -30,7 +31,16 @@ MPL, EPL or CDDL. The licence guard currently passes them with a warning
 the user must be able to replace the library, and its notices must be shipped.
 
 Decision needed: keep it as a warning, or make weak copyleft fail in the core
-unless a reviewed override allows it. Changing it means editing `_verdict` in
+unless a reviewed override allows it.
+
+Update 2026-11-15, Stage 2: the question is now concrete. pyproj (MIT)
+depends on certifi (MPL-2.0), a CA certificate bundle that pyproj uses only
+for network grid downloads, which rflink switches off. The guard passes it
+with a warning and it is in the frozen bundle. MPL-2.0 is file-level
+copyleft: shipping it unmodified needs its licence notice and a pointer to its
+source. Options: accept with a reviewed override and a notice in Stage 14, or
+try to exclude certifi from the bundle (check that pyproj imports cleanly
+without it first). Changing it means editing `_verdict` in
 `tools/licence_guard.py` and its tests, and accepting or revising decision 0002.
 
 ## ISSUE-002: CI has never run; nothing tested on Windows
@@ -133,3 +143,15 @@ on the numeric parts of the section.
 
 Closed 2026-11-15 on branch `fix/requirement-registry`: rows are ordered by
 stage, then numerically by section and statement number.
+
+## ISSUE-010: ETRS89, NAD83 and other datums needing a coordinate epoch are rejected
+
+Raised 2026-11-15, Stage 2. See decision 0007.
+
+PROJ's transformations from ETRS89 or NAD83 to WGS 84, ITRF2014 or GDA2020
+are either null operations with 1 m or worse accuracy, or time-dependent
+Helmert transformations that need a coordinate epoch. rflink refuses both,
+so data in those datums must be transformed before use. Supporting them
+needs an optional coordinate epoch on positions and logs (for example
+`crs_epoch: 2026.4`) passed to PROJ, and a test against a published
+transformation example. Decide whether v1 needs this.

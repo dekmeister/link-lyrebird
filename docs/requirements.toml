@@ -144,3 +144,77 @@ id = "CONV-12.7-03"
 section = "12.7"
 stage = 1
 text = "The executable provides the same CLI as the Python package."
+
+# Stage 2: geodesy and frames
+
+[[requirement]]
+id = "CONV-4-01"
+section = "4"
+stage = 2
+text = "All positions are computed in WGS 84 ECEF, all heights are ellipsoidal"
+
+[[requirement]]
+id = "CONV-4.1-02"
+section = "4.1"
+stage = 2
+text = "Azimuth is clockwise from true north. Elevation is positive above the local horizontal."
+
+[[requirement]]
+id = "CONV-4.1-03"
+section = "4.1"
+stage = 2
+text = "Range between antennas is the straight-line ECEF distance. Ground distance and path profiles follow the WGS 84 geodesic (Karney's algorithm through PROJ)."
+
+[[requirement]]
+id = "CONV-4.2-01"
+section = "4.2"
+stage = 2
+text = "Any input CRS with an EPSG code is accepted and transformed through PROJ."
+
+[[requirement]]
+id = "CONV-4.2-02"
+section = "4.2"
+stage = 2
+text = "WGS 84, ITRF2014 and GDA2020 are treated as equivalent."
+
+[[requirement]]
+id = "CONV-4.2-03"
+section = "4.2"
+stage = 2
+text = "GDA94 and other older datums differ by more than a metre and must be transformed."
+
+[[requirement]]
+id = "CONV-4.2-04"
+section = "4.2"
+stage = 2
+text = "A position or log that names no CRS is in WGS 84 (EPSG:4326)"
+
+[[requirement]]
+id = "CONV-4.2-05"
+section = "4.2"
+stage = 2
+text = "A PROJ transformation is used only if PROJ states its accuracy as better than 1 m and it is neither a null operation nor time-dependent; a CRS with no such transformation to WGS 84, ITRF2014 or GDA2020 is rejected"
+
+[[requirement]]
+id = "CONV-4.3-02"
+section = "4.3"
+stage = 2
+text = "Every height input declares its vertical datum. There is no default."
+
+[[requirement]]
+id = "CONV-4.3-03"
+section = "4.3"
+stage = 2
+text = "Orthometric heights are converted at ingestion using a named geoid grid"
+
+[[requirement]]
+id = "CONV-4.3-05"
+section = "4.3"
+stage = 2
+text = "Propagation models that need height above mean sea level receive H, recovered with the same grid."
+
+[[requirement]]
+id = "CONV-4.3-06"
+section = "4.3"
+stage = 2
+text = "`WGS84_ellipsoid` declares a height above the WGS 84 ellipsoid, and `ellipsoidal` a height above the ellipsoid of the declared CRS. Any other name is an orthometric datum, and the scenario names its geoid grid in `environment.geoid_grids`"

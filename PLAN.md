@@ -15,7 +15,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | --- | --- | --- |
 | 0 | Repository, tooling and guard rails | Merged; CI pending: every check passes locally on Linux, including the frozen check against a Linux bundle; the Windows and Linux CI run waits for the GitHub repository ([0003](docs/decisions/0003-merge-before-ci.md)) |
 | 1 | Units, quantities and scenario schema | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen check |
-| 2 | Geodesy and frames | Not started |
+| 2 | Geodesy and frames | Merged; CI pending (decision 0003). Local Linux gate passes with reference data, including the frozen check |
 | 3 | Attitude, lever arms and look angles | Not started |
 | 4 | Log ingestion and timeline | Not started |
 | 5 | Antenna patterns and polarisation | Not started |
@@ -239,8 +239,9 @@ and 13:
 - Straight-line range, azimuth and elevation between two points.
 
 **Exit criteria (automated)**
-- `property`: geodetic to ECEF to geodetic round-trips within 1e-9 m for
-  heights from -1 km to 100 km, including the poles and the antimeridian.
+- `property`: geodetic to ECEF to geodetic round-trips within 1e-8 m for
+  heights from -1 km to 100 km, including the poles and the antimeridian
+  (1e-9 m is below float64 resolution at the Earth's radius; decision 0008).
 - `reference`: geodesic distance and azimuths match a subset of the
   GeographicLib test set within 1e-6 m and 1e-9 degrees (state the subset).
 - `unit`: NED rotation matrices are orthonormal with determinant +1.

@@ -228,6 +228,7 @@ def _consistency_issues(doc: ScenarioDocument, yaml_doc: YamlDocument) -> Iterab
             )
         for antenna in platform.antennas:
             antennas.setdefault(f"{platform.id}/{antenna.id}", antenna)
+    yield from _datum_issues(doc, issue)
     for index in _duplicates(link.id for link in doc.links):
         yield issue(("links", index, "id"), f"duplicate link id {doc.links[index].id!r}")
     for index, link in enumerate(doc.links):
@@ -268,3 +269,53 @@ def _link_issues(
                 f"the radio of {link.rx!r} cannot give a margin: declare noise_figure, bandwidth "
                 "and required_snr, or a sensitivity",
             )
+
+
+def _datum_issues(doc: ScenarioDocument, issue: Any) -> Iterable[Issue]:
+    """Check CRS codes and height datums (design doc 4.2, 4.3; decision 0007).
+
+    No data file is opened: a geoid grid named here is only checked to be
+    declared, not read.
+    """
+    from rflink.geometry.datum import (
+        RESERVED_VERTICAL_DATUMS,
+        DatumError,
+        position_converter,
+    )
+
+    grids = doc.environment.geoid_grids
+    for name in grids:
+        if name in RESERVED_VERTICAL_DATUMS:
+            yield issue(
+                ("environment", "geoid_grids", name),
+                f"{name!r} is an ellipsoidal height datum and takes no geoid grid",
+            )
+
+    def check(path: KeyPath, crs: str, datum: str) -> Iterable[Issue]:
+        try:
+            position_converter(crs, datum, grids)
+        except DatumError as exc:
+            yield issue(path, str(exc))
+
+    for index, platform in enumerate(doc.platforms):
+        if platform.position is not None:
+            yield from check(
+                ("platforms", index, "position"),
+                platform.position.crs,
+                platform.position.height_datum,
+            )
+        if platform.trajectory is not None:
+            yield from check(
+                ("platforms", index, "trajectory"),
+                platform.trajectory.crs,
+                platform.trajectory.height_datum,
+            )
+    env = doc.environment
+    if env.dem is not None:
+        yield from check(
+            ("environment", "dem", "vertical_datum"), "EPSG:4326", env.dem.vertical_datum
+        )
+    if env.buildings is not None and env.buildings.height_datum is not None:
+        yield from check(
+            ("environment", "buildings", "height_datum"), "EPSG:4326", env.buildings.height_datum
+        )

@@ -131,6 +131,9 @@ def test_defaults_apply_only_where_the_design_doc_states_them(
     doc = load_scenario(write_scenario(text)).document
     assert doc.environment.k_factor == 4.0 / 3.0  # section 7: "The default k is 4/3"
     no_env = text.split("environment:")[0] + "platforms:" + text.split("platforms:")[1]
+    # Without an environment there are no geoid grids, so the fixed site's
+    # orthometric height becomes ellipsoidal.
+    no_env = no_env.replace("height_datum: AHD", "height_datum: WGS84_ellipsoid")
     env = load_scenario(write_scenario(no_env, "no-env.yaml")).document.environment
     assert env.dem is None
     assert env.k_factor == 4.0 / 3.0
