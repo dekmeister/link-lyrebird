@@ -16,7 +16,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 0 | Repository, tooling and guard rails | Merged; CI pending: every check passes locally on Linux, including the frozen check against a Linux bundle; the Windows and Linux CI run waits for the GitHub repository ([0003](docs/decisions/0003-merge-before-ci.md)) |
 | 1 | Units, quantities and scenario schema | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen check |
 | 2 | Geodesy and frames | Merged; CI pending (decision 0003). Local Linux gate passes with reference data, including the frozen check |
-| 3 | Attitude, lever arms and look angles | Not started |
+| 3 | Attitude, lever arms and look angles | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for SciPy |
 | 4 | Log ingestion and timeline | Not started |
 | 5 | Antenna patterns and polarisation | Not started |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Not started |
@@ -142,6 +142,7 @@ blocked. Each stage adds the check for what it introduced:
 | 0 | `rflink.exe --version` runs from a path containing spaces, on a runner with no Python on PATH |
 | 1 | `rflink.exe validate` accepts the example scenario and rejects a broken one |
 | 2 | A datum transformation and a geoid conversion succeed (proves PROJ data files are bundled) |
+| 3 | `rflink.exe position` with an attitude and lever arm matches the unfrozen result (proves SciPy is bundled; added because SciPy is a native library) |
 | 6 | `rflink.exe run` matches the unfrozen run on the same machine byte for byte |
 | 7 | A P.528 scenario runs (proves the native propagation library loads) |
 | 8 | A terrain scenario reads a GeoTIFF DEM and a GeoPackage (proves GDAL drivers and data are bundled) |

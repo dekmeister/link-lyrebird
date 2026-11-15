@@ -110,3 +110,59 @@ def test_rejected_positions(
     code, _, err = run(capsys, *args)
     assert code == EXIT_INVALID_INPUT
     assert message in err
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-4.5-01")
+@pytest.mark.req("CONV-4.5-03")
+def test_antenna_at_a_lever_arm(capsys: pytest.CaptureFixture[str]) -> None:
+    # The design doc example mast: level site, lever arm [0, 0, -12 m] (body z
+    # is down), so the antenna is 12 m above the reference point. At (0, 0) the
+    # local up vector is +x in ECEF, so x grows by exactly 12 m.
+    code, result, _ = run(
+        capsys,
+        "--lat=0deg",
+        "--lon=0deg",
+        "--height=215m",
+        "--height-datum=WGS84_ellipsoid",
+        "--attitude-ypr=0deg,0deg,0deg",
+        "--lever-arm=0m,0m,-12m",
+    )
+    assert code == EXIT_OK
+    antenna = result["antenna"]
+    assert isinstance(antenna, dict)
+    x, y, z = antenna["ecef_m"]
+    assert x == pytest.approx(WGS84.a_m + 227.0, abs=1e-6)
+    assert abs(y) < 1e-6 and abs(z) < 1e-6
+    assert antenna["wgs84"]["ellipsoidal_height_m"] == pytest.approx(227.0, abs=1e-6)
+    # Heading east (yaw 90), antenna 3 m forward: 3 m east, which is +y at (0, 0).
+    code, result, _ = run(
+        capsys,
+        "--lat=0deg",
+        "--lon=0deg",
+        "--height=0m",
+        "--height-datum=WGS84_ellipsoid",
+        "--attitude-ypr=90deg,0deg,0deg",
+        "--lever-arm=3m,0m,0m",
+    )
+    antenna = result["antenna"]
+    assert isinstance(antenna, dict)
+    assert antenna["ecef_m"][1] == pytest.approx(3.0, abs=1e-6)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--lever-arm=0m,0m,1m"], "used together"),
+        (["--attitude-ypr=0deg,0deg", "--lever-arm=0m,0m,1m"], "three comma-separated values"),
+        (["--attitude-ypr=0deg,0deg,0deg", "--lever-arm=0m,0m,1"], "a unit is required"),
+    ],
+)
+def test_lever_arm_errors(
+    capsys: pytest.CaptureFixture[str], extra: list[str], message: str
+) -> None:
+    base = ["--lat=0deg", "--lon=0deg", "--height=0m", "--height-datum=WGS84_ellipsoid"]
+    code, _, err = run(capsys, *base, *extra)
+    assert code == EXIT_INVALID_INPUT
+    assert message in err
