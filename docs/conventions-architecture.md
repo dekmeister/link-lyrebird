@@ -83,12 +83,14 @@ All internal values are SI in float64, and all logarithmic values name their ref
 - Every log adapter declares its time base: UTC, GPS time, or boot-relative with a stated offset. GPS time leads UTC by a whole number of leap seconds (18 s at the time of writing), so confusing the two moves an aircraft by kilometres.
 - Each log source may carry a declared clock offset. Cross-vehicle alignment is an explicit, recorded input.
 - Signal propagation delay is ignored for geometry in v1. At 300 km range the delay is 1 ms, which is 0.1 m of travel at 100 m/s.
+- A declared clock offset is added to the log's times: true time = log time + offset (decision 0010).
 
 ### Interpolation
 
 - Position is interpolated linearly in ECEF between samples.
 - Attitude is interpolated by quaternion SLERP. Euler angles are never interpolated.
 - No extrapolation. A gap longer than a configurable limit marks every affected time step invalid, and invalid steps propagate to the results as missing, not as zeros.
+- A time step that falls exactly on a sample takes that sample's value; a gap is the interval between two consecutive valid samples (decision 0010).
 
 ## 4. Conventions: frames, datums and attitude
 
@@ -463,6 +465,7 @@ A run is computed once, in full, before replay. The pipeline works at two rates 
 
 - Decimation by simply dropping samples is not used, because it aliases roll and pitch oscillations into the gain.
 - The fast-rate series can optionally be stored for selected links and time windows when detail is needed.
+- Analysis step k aggregates the fast samples in the half-open window [T_k - step/2, T_k + step/2); a step whose window is empty or holds a missing sample has no aggregate (decision 0010).
 
 ### Performance measures
 
