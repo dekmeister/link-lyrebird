@@ -10,16 +10,17 @@ Blocking questions that the plan already tracks stay in PLAN.md
 
 | ID | Title | Status | Blocks |
 | --- | --- | --- | --- |
-| ISSUE-001 | LGPL and other weak-copyleft licences in the core | Open: guard policy settled 2026-11-15; certifi's place in the bundle awaits the owner | Stage 14 notices |
+| ISSUE-001 | LGPL and other weak-copyleft licences in the core | Closed 2026-11-15 (owner): certifi stays in the bundle with the MPL-2.0 notice; the notice itself is Stage 14 work | Stage 14 notices |
 | ISSUE-002 | CI has never run; nothing tested on Windows | Open | The next merge after the GitHub repository exists |
 | ISSUE-003 | Frozen-test firewall block is not proven to work | Open | Stage 0 CI exit criteria |
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
-| ISSUE-006 | No dependency lock file to check the licence inventory against | Open: deferred | Stage 14 |
-| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: licence confirmed 2026-11-15; draft status and project name remain | None |
-| ISSUE-008 | Architecture diagram lost when the design doc was exported | Open | None |
+| ISSUE-006 | No dependency lock file to check the licence inventory against | Open: `uv.lock` recommended, awaiting the owner's go-ahead | Stage 14 |
+| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: licence confirmed and design doc accepted 2026-11-15; only the project name remains | None |
+| ISSUE-008 | Architecture diagram lost when the design doc was exported | Closed 2026-11-15 (docs/owner-review-2026-11-15) | None |
 | ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: deferred beyond v1 (owner, 2026-11-15) | Users of those datums |
+| ISSUE-011 | HFSS FFD pattern adapter and complex-field patterns | Open: needs a sample file and owner rulings | Antenna work for real HFSS patterns |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
 
@@ -51,6 +52,12 @@ bundle, but pyproj imports it unconditionally (`pyproj/__init__.py` imports
 leaving it out breaks `import pyproj`. Replacing it in the bundle with a stub
 would change how a bundled module is located, which needs the owner's
 agreement (CLAUDE.md). Until then certifi stays in the bundle unmodified.
+
+Closed 2026-11-15 (owner): keep certifi in the bundle, unmodified, with the
+MPL-2.0 notice for now. The stub option is dropped. Stage 14 must ship
+certifi's licence text and a pointer to its source (the PLAN.md notices
+criterion and its `unit` test cover this). If the bundle is ever rebuilt
+without pyproj's network module, revisit.
 
 ## ISSUE-002: CI has never run; nothing tested on Windows
 
@@ -122,6 +129,18 @@ file. Choose a lock mechanism (for example `uv lock` or `pip-compile`; check
 the tool's licence first) before dependencies multiply, ideally in Stage 2
 when PROJ and GDAL arrive.
 
+Recommendation, 2026-11-15: use `uv lock`. It writes one universal
+`uv.lock`, with hashes, that resolves for Windows and Linux together.
+`pip-compile` writes one file per platform, which is awkward when Windows
+is the delivery target and CI runs on both. uv is already on the owner's
+machine and is a development tool, not a dependency of the core. Its
+licence (MIT or Apache-2.0, as I recall) should be confirmed from the
+installed package before adoption. Plan: a small `fix/lock-file` branch
+before Stage 8 adds dependencies; commit `uv.lock`; teach
+`tools/licence_guard.py` to fail when the installed set differs from the
+lock; keep `pyproject.toml` lower bounds as they are. Waiting for the owner's
+go-ahead.
+
 ## ISSUE-007: Design doc still marked draft, with Apache-2.0 "proposed"
 
 Raised 2026-11-15, Stage 0.
@@ -133,8 +152,12 @@ and the licence confirmed. Section 16 also still lists open questions,
 including the project name and repository home.
 
 Update 2026-11-15: the owner confirmed Apache-2.0 (decision 0005), and the
-design doc now says so. Marking the doc accepted and naming the project
-remain open.
+design doc now says so. The owner also accepted the design doc, and its
+status line now says so. Naming the project remains open: the owner wants an
+alliterative word-animal name, and candidates were brainstormed in the
+session of 2026-11-15. Chosen name: not yet. Before adopting one, check the
+name is free on PyPI and GitHub (the session had no network access). The
+repository home and the `rflink` package name change together with it.
 
 ## ISSUE-008: Architecture diagram lost when the design doc was exported
 
@@ -145,6 +168,13 @@ Section 8 of the design doc contains the placeholder
 where the original document had a diagram. Re-create the diagram in the
 repository (for example as a Mermaid block or an SVG), or drop the
 placeholder.
+
+Closed 2026-11-15: the owner saved the design doc as
+`docs/conventions-architecture.pdf`, which still holds the diagram. It was
+extracted from page 11 as `docs/architecture.png` (1344 by 876 pixels) and
+section 8 now references it. A PNG does not diff well; if the diagram is
+redrawn later, an SVG would be better. The PDF is the owner's export of the
+earlier draft, so it is not committed.
 
 ## ISSUE-009: Verification matrix sorts IDs as text
 
@@ -171,3 +201,48 @@ transformation example. Decide whether v1 needs this.
 
 Update 2026-11-15: the owner deferred this beyond v1. It stays open as a
 known gap; design doc section 4.2 records it.
+
+## ISSUE-011: HFSS FFD pattern adapter and complex-field patterns
+
+Raised 2026-11-15, Stage 5 follow-up. See decision 0012.
+
+The owner's main source of antenna patterns is HFSS far-field files (FFD).
+Stage 5 reads only rflink's own CSV layouts. An FFD adapter is the next
+pattern work. It is not started because the format must not be written from
+memory (CLAUDE.md, "Implementing standards") and because the file raises
+three convention questions.
+
+Needed from the owner:
+
+1. A sample `.ffd` file, ideally two: one from a simple antenna with a known
+   answer (a dipole, with its HFSS project settings noted), and one real
+   installed antenna. Put them in `reference_data/` (git-ignored).
+2. The HFSS version, and how the far-field setup was exported: the sphere
+   (theta and phi ranges and steps), the frequencies, and the coordinate
+   system the antenna was exported in.
+3. How HFSS normalises the exported field for the owner's setup (a stated
+   input power, accepted or incident). Absolute gain depends on it, and the
+   ISSUE needs the HFSS documentation text or a dipole sample that fixes it.
+
+Questions for the owner to rule on once the sample exists (each is a
+convention change, so the implementer proposes and does not decide):
+
+- **Complex fields.** FFD holds complex E-theta and E-phi. Using them gives
+  the true polarisation ellipse in every direction, which would replace the
+  nominal polarisation plus cross-polar cap (design doc 5.4) for these
+  antennas. Proposal: a new pattern kind, `field-3d`, alongside the dB
+  patterns, with the cap rule used only for dB patterns.
+- **Interpolation.** Design doc 5.1 interpolates gain bilinearly in dB.
+  Interpolating complex values is unsafe where the phase wraps or changes
+  quickly. Proposal: interpolate magnitude in dB and the polarisation state
+  from unit-normalised components, never raw phase across a cell, and flag
+  grids too coarse for it.
+- **Frames.** Map HFSS's theta and phi to the antenna frame of design doc 5.1
+  with an asymmetric-pattern test, as 5.1 already requires, and a documented
+  rotation key for exports taken in a rotated HFSS coordinate system.
+- **Poles.** FEM noise may exceed the 0.01 dB pole tolerance of decision
+  0012. Tune the tolerance against the real files, not by guess.
+- **Several frequencies per file.** FFD carries a frequency list. Map it onto
+  the frequency tags of design doc 5.1.
+
+Also add the `frozen` test for the new file format (CLAUDE.md, testing rules).

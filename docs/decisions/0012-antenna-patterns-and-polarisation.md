@@ -110,6 +110,27 @@ a new name. The tests that check the cuts are reproduced will still apply.
   is added").
 - No new dependencies.
 
+## Owner input (2026-11-15)
+
+The owner's main source of patterns is full 3D far-field files from HFSS
+(FFD). That changes the priority of this decision:
+
+- Reading FFD is now the first pattern adapter to add, ahead of MSI and NSMA
+  (ISSUE-011). It is not started: it needs a sample FFD file and the
+  questions in ISSUE-011 answered.
+- FFD carries complex E-theta and E-phi, so it can give the true polarisation
+  ellipse in every direction. That bears on the nominal-polarisation and
+  cross-polar-cap design (design doc 5.4) and on the dB-only bilinear lookup
+  (5.1). Both are convention changes and are proposed in ISSUE-011, not
+  decided.
+- The two-cut method stays a fallback for datasheet-only antennas. The
+  placeholder `rflink-two-cut-blend-1` stays until the owner chooses; with
+  FFD available the choice matters less.
+- The polarisation cap rule (smaller of the two limits) remains proposed.
+
+This decision stays "proposed" until the owner rules on the file formats, the
+two-cut method and the cap rule.
+
 ## Consequences
 
 - Design doc sections 5.2, 5.3 and 5.4 each gain one appended bullet.
