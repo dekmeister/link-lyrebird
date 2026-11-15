@@ -13,7 +13,7 @@ Produces trajectories from analytic motion, with exact truth at any time:
 :func:`write_log` writes a motion as a ``csv_generic`` log in the canonical
 column layout, in any supported time base and format, at any rate.
 
-The writer's time conversions do not use rflink: GPS - UTC is taken as 18 s,
+The writer's time conversions do not use link-lyrebird: GPS - UTC is taken as 18 s,
 the value design doc section 3.2 states and the IERS list gives from
 2017-01-01, so the writer refuses instants outside 2017-01-01 to 2027-06-27.
 Times are handled as integer nanoseconds and written as exact decimals.
@@ -30,8 +30,8 @@ from pathlib import Path
 
 import numpy as np
 
-from rflink.geometry.attitude import Attitude
-from rflink.geometry.frames import ecef_to_geodetic, ecef_to_ned_matrix, geodetic_to_ecef
+from link_lyrebird.geometry.attitude import Attitude
+from link_lyrebird.geometry.frames import ecef_to_geodetic, ecef_to_ned_matrix, geodetic_to_ecef
 
 STANDARD_GRAVITY_M_S2 = 9.80665
 GPS_MINUS_UTC_S = 18  # design doc 3.2; IERS leap-seconds.list from 2017-01-01
@@ -165,7 +165,7 @@ def write_log(
 ) -> Path:
     """Write ``motion`` sampled at ``times_ns`` (nanoseconds from the epoch) as a CSV log.
 
-    Columns follow the canonical layout of rflink.ingest.csv_generic, or for
+    Columns follow the canonical layout of link_lyrebird.ingest.csv_generic, or for
     ``time_format="gps_week_seconds"`` the columns ``gps_week`` and
     ``gps_seconds_of_week``. Latitude, longitude and height are written with
     17 significant digits (exact float64 round trip).

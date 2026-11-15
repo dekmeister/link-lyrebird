@@ -3,7 +3,7 @@
 Source: NTIA/ITS, "Recommendation ITU-R P.528-5 - U.S. Reference
 Implementation", release tag v5.1 (`p528-5.1.zip` from
 https://github.com/NTIA/p528/releases; its CITATION.cff still says 5.0.0).
-Vendored on 2026-11-15 for rflink (decision 0014). Only `include/`, `src/`
+Vendored on 2026-11-15 for link-lyrebird (decision 0014). Only `include/`, `src/`
 and the licence, readme, citation and error documents were copied; the
 .NET wrapper, driver program and Visual Studio projects were left out.
 

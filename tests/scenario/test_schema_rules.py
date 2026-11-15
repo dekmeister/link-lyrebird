@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from rflink.scenario import (
+from link_lyrebird.scenario import (
     ScenarioReferenceError,
     ScenarioSchemaError,
     load_scenario,
     load_scenario_text,
 )
-from rflink.scenario.schema import Buildings, parse_utc_timestamp
+from link_lyrebird.scenario.schema import Buildings, parse_utc_timestamp
 
 WriteScenario = Callable[..., Path]
 
@@ -290,7 +290,7 @@ def test_antenna_lookup(write_scenario: WriteScenario, example_yaml: str) -> Non
 def test_paths_need_a_scenario_folder() -> None:
     # The schema is only ever validated through the loader, which supplies the
     # folder; validating it directly without one is an internal error.
-    from rflink.scenario.schema import Dem
+    from link_lyrebird.scenario.schema import Dem
 
     with pytest.raises(ValueError, match="no scenario folder"):
         Dem.model_validate({"path": "a.tif", "vertical_datum": "EGM96", "kind": "DTM"})
@@ -304,7 +304,7 @@ def test_timestamp_parser_rejects_non_text() -> None:
 
 @pytest.mark.unit
 def test_issue_without_location_or_file(scenario_dir: Path) -> None:
-    from rflink.scenario import Issue, ScenarioError
+    from link_lyrebird.scenario import Issue, ScenarioError
 
     assert Issue("", "whole document").format(None) == "<scenario>: whole document"
     with pytest.raises(ValueError, match="at least one issue"):

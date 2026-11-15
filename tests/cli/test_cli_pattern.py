@@ -1,4 +1,4 @@
-"""``rflink pattern`` (Stage 5): read a pattern file and look up its gain."""
+"""``lyrebird pattern`` (Stage 5): read a pattern file and look up its gain."""
 
 import json
 import math
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from synthetic.patterns import PEAK_DBI, lobe, write_grid_3d, write_two_cut
 
-from rflink.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
+from link_lyrebird.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
 
 
 @pytest.mark.e2e
@@ -46,7 +46,7 @@ def test_pattern_command_two_cut_and_errors(
     write_two_cut(path, lobe(60.0, 0.0))
     assert main(["pattern", str(path), "--frequency=1.35GHz"]) == EXIT_OK
     out = json.loads(capsys.readouterr().out)
-    assert out["approximation"] == "rflink-two-cut-blend-1"
+    assert out["approximation"] == "lyrebird-two-cut-blend-1"
     assert out["flags"] == ["pattern_approximation"]
     assert main(["pattern", str(path), "--theta=1deg"]) == EXIT_INVALID_INPUT
     assert "same number" in capsys.readouterr().err

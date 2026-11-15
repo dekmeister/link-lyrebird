@@ -12,10 +12,10 @@ from synthetic.logs import circular_orbit, sample_times_ns
 from synthetic.scenarios import GCS, write_link_scenario
 from timeline.test_leap_second_table import write_iers
 
-from rflink.ingest import ingest_platform
-from rflink.pipeline import compute_run
-from rflink.scenario import ScenarioError, load_scenario
-from rflink.timeline.leapseconds import BUILT_IN
+from link_lyrebird.ingest import ingest_platform
+from link_lyrebird.pipeline import compute_run
+from link_lyrebird.scenario import ScenarioError, load_scenario
+from link_lyrebird.timeline.leapseconds import BUILT_IN
 
 
 @pytest.mark.unit
@@ -110,7 +110,7 @@ links:
     path.write_text(
         text.replace("  leap_seconds: {assume_none_after_expiry: true}\n", ""), encoding="utf-8"
     )
-    from rflink.ingest import IngestError
+    from link_lyrebird.ingest import IngestError
 
     with pytest.raises(IngestError, match="expiry"):
         ingest_platform(load_scenario(path), "uav1")

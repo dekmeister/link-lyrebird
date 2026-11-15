@@ -59,7 +59,7 @@ ground plane, which is up for a mast or a top-mounted blade.
 
 SciPy (BSD-3-Clause, named in design doc section 15) joins the core
 dependencies for rotations; scipy-stubs (BSD-3-Clause) is a dev dependency
-for type checking. `rflink position` gains `--attitude-ypr` and
+for type checking. `lyrebird position` gains `--attitude-ypr` and
 `--lever-arm`, which print the antenna phase centre; the Stage 3 frozen test
 uses them to prove SciPy works in the executable (PLAN.md has no Stage 3
 frozen check, but CLAUDE.md asks for one when a native library is added).

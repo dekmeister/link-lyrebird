@@ -9,10 +9,10 @@ import math
 import numpy as np
 import pytest
 
-from rflink.geometry.antenna_frame import look_angles
-from rflink.geometry.attitude import Attitude, Mounting
-from rflink.geometry.frames import geodetic_to_ecef
-from rflink.timeline.grid import (
+from link_lyrebird.geometry.antenna_frame import look_angles
+from link_lyrebird.geometry.attitude import Attitude, Mounting
+from link_lyrebird.geometry.frames import geodetic_to_ecef
+from link_lyrebird.timeline.grid import (
     Mean,
     aggregate,
     cap_fast_step,

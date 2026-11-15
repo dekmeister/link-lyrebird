@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from rflink.scenario import ScenarioYamlError
-from rflink.scenario.yaml_strict import load_strict_yaml
+from link_lyrebird.scenario import ScenarioYamlError
+from link_lyrebird.scenario.yaml_strict import load_strict_yaml
 
 
 def value_of(scalar: str) -> Any:

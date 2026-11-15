@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from rflink.scenario import ScenarioSchemaError, load_scenario
+from link_lyrebird.scenario import ScenarioSchemaError, load_scenario
 
 WriteScenario = Callable[..., Path]
 ANCHOR = "      reference_point: imu\n"

@@ -23,7 +23,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from rflink.propagation.p528 import call_p528
+from link_lyrebird.propagation.p528 import call_p528
 
 ZIP_NAME = "itu/R-REC-P.528-5-202109-I!!ZIP-E.zip"
 ZIP_SOURCE = (

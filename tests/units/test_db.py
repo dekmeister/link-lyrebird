@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rflink.units import (
+from link_lyrebird.units import (
     db_to_ratio,
     dbm_to_dbw,
     dbm_to_w,

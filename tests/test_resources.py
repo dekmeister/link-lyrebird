@@ -2,7 +2,7 @@
 
 import pytest
 
-from rflink.resources import ResourceError, native_library
+from link_lyrebird.resources import ResourceError, native_library
 
 
 @pytest.mark.unit

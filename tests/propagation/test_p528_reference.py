@@ -6,7 +6,7 @@ Oracles:
   table test checks every table and every (h1, h2) column at 20 distances
   from 0 to 1000 km (18 000 values, under 3 minutes on 4 cores). Owner's
   rule (2026-11-15): it is run only when the P.528 code is edited
-  (``third_party/ntia-p528``, ``src/rflink/propagation/p528.py`` or
+  (``third_party/ntia-p528``, ``src/link_lyrebird/propagation/p528.py`` or
   ``tools/build_p528.py``), with ``--p528-tables``, and the full grid of
   every published row is not run.
 - The example values in the NTIA README (third_party/ntia-p528/README.md,
@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 from p528_tables import TABLE_TOLERANCE_DB, ZIP_NAME, ZIP_SOURCE, check_rows, read_tables
 
-from rflink.propagation.p528 import call_p528
+from link_lyrebird.propagation.p528 import call_p528
 
 # 20 of the 1001 distances in every table and column: dense below 100 km, where
 # the line-of-sight, diffraction and troposcatter regions meet (owner, 2026-11-15:

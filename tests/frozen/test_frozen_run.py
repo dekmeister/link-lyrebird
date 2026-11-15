@@ -1,6 +1,6 @@
-"""Stage 6 frozen check: rflink run from the executable matches the unfrozen run.
+"""Stage 6 frozen check: lyrebird run from the executable matches the unfrozen run.
 
-PLAN.md: "rflink.exe run matches the unfrozen run on the same machine byte
+PLAN.md: "lyrebird.exe run matches the unfrozen run on the same machine byte
 for byte". The example scenario is run by the executable and by the library,
 in folders whose paths have spaces and non-ASCII characters; the results
 files must be identical, and the manifests equal apart from the run time.
@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 
-from rflink.pipeline import compute_run
-from rflink.results import write_run
-from rflink.scenario import load_scenario
+from link_lyrebird.pipeline import compute_run
+from link_lyrebird.results import write_run
+from link_lyrebird.scenario import load_scenario
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "free-space"
 

@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 from synthetic.geoid import australia_linear_grid, linear_undulation
 
-from rflink.geometry.datum import position_converter
+from link_lyrebird.geometry.datum import position_converter
 
 
 def _env(cwd: Path) -> dict[str, str]:

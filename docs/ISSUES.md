@@ -36,7 +36,7 @@ unless a reviewed override allows it.
 
 Update 2026-11-15, Stage 2: the question is now concrete. pyproj (MIT)
 depends on certifi (MPL-2.0), a CA certificate bundle that pyproj uses only
-for network grid downloads, which rflink switches off. The guard passes it
+for network grid downloads, which link-lyrebird switches off. The guard passes it
 with a warning and it is in the frozen bundle. MPL-2.0 is file-level
 copyleft: shipping it unmodified needs its licence notice and a pointer to its
 source. Options: accept with a reviewed override and a notice in Stage 14, or
@@ -73,7 +73,7 @@ merge.
 
 Raised 2026-11-15, Stage 0.
 
-On Windows, CI blocks outbound traffic for the copied `rflink.exe` with a
+On Windows, CI blocks outbound traffic for the copied `lyrebird.exe` with a
 firewall rule that names its exact path. Nothing checks that the rule
 actually blocks traffic, so a wrong path would leave the executable online
 without any test failing. The Stage 0 executable makes no network calls, so
@@ -117,7 +117,7 @@ Raised 2026-11-15, Stage 0.
 CLAUDE.md lists `python tools/build_exe.py --online`. The online viewer
 bundle belongs to Stage 12, so the option does not exist yet, and passing it
 gives an argparse error. Implement it in Stage 12 together with the
-`RFLINK_ONLINE_SERVICES` build option.
+`LYREBIRD_ONLINE_SERVICES` build option.
 
 ## ISSUE-006: No dependency lock file to check the licence inventory against
 
@@ -155,8 +155,8 @@ Update 2026-11-15: the owner confirmed Apache-2.0 (decision 0005), and the
 design doc now says so. The owner also accepted the design doc, and its
 status line now says so. The owner chose the name link-lyrebird and the
 repository `github.com/dekmeister/link-lyrebird` (decision 0015), which closes
-this issue. The rename of the package and command from `rflink` is a separate
-change, not yet made.
+this issue. The package and command were renamed from the working name `link-lyrebird`
+to `link_lyrebird` and `lyrebird` the same day.
 
 ## ISSUE-008: Architecture diagram lost when the design doc was exported
 
@@ -192,7 +192,7 @@ Raised 2026-11-15, Stage 2. See decision 0007.
 
 PROJ's transformations from ETRS89 or NAD83 to WGS 84, ITRF2014 or GDA2020
 are either null operations with 1 m or worse accuracy, or time-dependent
-Helmert transformations that need a coordinate epoch. rflink refuses both,
+Helmert transformations that need a coordinate epoch. link-lyrebird refuses both,
 so data in those datums must be transformed before use. Supporting them
 needs an optional coordinate epoch on positions and logs (for example
 `crs_epoch: 2026.4`) passed to PROJ, and a test against a published
@@ -206,7 +206,7 @@ known gap; design doc section 4.2 records it.
 Raised 2026-11-15, Stage 5 follow-up. See decision 0012.
 
 The owner's main source of antenna patterns is HFSS far-field files (FFD).
-Stage 5 reads only rflink's own CSV layouts. An FFD adapter is the next
+Stage 5 reads only link-lyrebird's own CSV layouts. An FFD adapter is the next
 pattern work. It is not started because the format must not be written from
 memory (CLAUDE.md, "Implementing standards") and because the file raises
 three convention questions.

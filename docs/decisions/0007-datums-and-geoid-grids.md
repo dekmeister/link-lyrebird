@@ -37,7 +37,7 @@ four gaps:
    rejected with a message saying to transform the data first. GDA94 goes to
    GDA2020 by "GDA94 to GDA2020 (1)" (the 7-parameter conformal Helmert,
    1 cm). NAD83 and ETRS89 are rejected. Projected, geocentric and compound
-   CRSs are rejected for positions. (`rflink/geometry/datum.py`)
+   CRSs are rejected for positions. (`link_lyrebird/geometry/datum.py`)
 2. **Default horizontal CRS.** A position or trajectory that names no `crs`
    is WGS 84 (EPSG:4326). This keeps the design doc example valid. Heights
    still have no default.
@@ -54,7 +54,7 @@ four gaps:
 5. **The design doc example** gains
    `geoid_grids: {AHD: geoid/AUSGeoid2020_20180201.gtx, EGM2008: geoid/us_nga_egm08_25.tif}`.
    Sections 4.2 and 4.3 gain one appended bullet each for items 1 to 3.
-6. **Load-time checks.** `rflink validate` checks every CRS code against
+6. **Load-time checks.** `lyrebird validate` checks every CRS code against
    PROJ's database and every height datum against the rules above. It does
    not open grid files, which are data files.
 7. **PROJ network access** is switched off when the datum module is imported,

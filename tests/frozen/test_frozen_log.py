@@ -1,6 +1,6 @@
 """Stage 4 frozen check: a CSV log is read from the built executable.
 
-Stage 4 adds a file format (the generic CSV log). ``rflink log-summary``
+Stage 4 adds a file format (the generic CSV log). ``lyrebird log-summary``
 reads a synthetic log through the adapter from the executable, in a folder
 whose path has spaces and non-ASCII characters, and must report the same
 hash, sample count and times as the unfrozen library.
@@ -17,8 +17,8 @@ import pytest
 from design_doc import example_scenario_yaml
 from synthetic.logs import coordinated_turn, sample_times_ns, write_log
 
-from rflink.ingest import ingest_platform
-from rflink.scenario import load_scenario
+from link_lyrebird.ingest import ingest_platform
+from link_lyrebird.scenario import load_scenario
 
 
 @pytest.mark.frozen

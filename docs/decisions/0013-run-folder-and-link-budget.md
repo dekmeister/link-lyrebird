@@ -22,7 +22,7 @@ T_phys (feeder physical temperature) whenever the feeder has loss. The
 design doc gives neither a default, and decision 0006 allows defaults only
 where the design doc states one. So in SNR mode a receiver must declare
 `antenna_temperature`, and `feeder_temperature` if `feeder_loss` > 0 dB.
-`rflink validate` reports either one missing. The design doc example and
+`lyrebird validate` reports either one missing. The design doc example and
 `examples/example-flight` gain `antenna_temperature: 290 K` and
 `feeder_temperature: 290 K`, plus `gap_limit: 2 s`, which decision 0010
 made required.
@@ -87,7 +87,7 @@ That follows decision 0010's rule as written.
 ### Run identity and folder
 
 - `inputs_sha256` is a SHA-256 over the scenario file's hash, every input
-  file's role and hash, and the software versions: rflink, Python, NumPy,
+  file's role and hash, and the software versions: link-lyrebird, Python, NumPy,
   SciPy, pyproj, PROJ, pydantic and pyarrow. The versions are read from
   module attributes, so the frozen executable reports the same values. The
   run identifier is its first 16 hex digits. Paths are not part of it, so a
@@ -116,7 +116,7 @@ The design doc example uses P.528, P.526, a DEM, buildings, an AHD geoid
 grid and ITU-R F.1336, none of which can run before Stages 7 and 8.
 `examples/free-space/scenario.yaml` is the same scenario reduced to free
 space: no environment, an ellipsoidal ground height, half-wave dipoles, and
-a synthetic 10 Hz coordinated-turn log. PLAN.md's e2e criterion "rflink run
+a synthetic 10 Hz coordinated-turn log. PLAN.md's e2e criterion "lyrebird run
 on the example scenario" uses it. The golden run is recorded from it.
 
 ### pyarrow: declared, not installed
@@ -126,8 +126,8 @@ pyarrow (Apache-2.0, named in design doc section 15) is declared in
 installing outside the sandbox was refused, so pyarrow is not in the
 development environment. Consequences:
 
-- `rflink.results.table` (and CSV export) need only NumPy. Parquet I/O is
-  in `rflink.results.parquet`, which imports pyarrow when called.
+- `link_lyrebird.results.table` (and CSV export) need only NumPy. Parquet I/O is
+  in `link_lyrebird.results.parquet`, which imports pyarrow when called.
 - Tests that need pyarrow use the `core_dependency` fixture. It skips in the
   fast loop and fails under `--require-reference`, the stage gate, as
   missing reference data does. The licence guard fails while a declared

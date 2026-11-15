@@ -60,7 +60,7 @@ jobs:
     steps:
       - name: Fix the frozen install location (path contains a space)
         shell: bash
-        run: echo "RFLINK_FROZEN_WORKDIR=$RUNNER_TEMP/rflink frozen" >> "$GITHUB_ENV"
+        run: echo "LYREBIRD_FROZEN_WORKDIR=$RUNNER_TEMP/lyrebird frozen" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -84,15 +84,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $exe = Join-Path $env:RFLINK_FROZEN_WORKDIR "Program Files Test\rflink ünïcødé\rflink.exe"
-          New-NetFirewallRule -DisplayName "rflink frozen offline" -Direction Outbound `
+          $exe = Join-Path $env:LYREBIRD_FROZEN_WORKDIR "Program Files Test\lyrebird ünïcødé\lyrebird.exe"
+          New-NetFirewallRule -DisplayName "lyrebird frozen offline" -Direction Outbound `
             -Action Block -Program $exe | Out-Null
-          Get-NetFirewallRule -DisplayName "rflink frozen offline" | Format-List DisplayName, Enabled, Action
+          Get-NetFirewallRule -DisplayName "lyrebird frozen offline" | Format-List DisplayName, Enabled, Action
       - name: Frozen tests
         shell: bash
         run: |
-          exe=dist/rflink/rflink
-          if [ "$RUNNER_OS" = "Windows" ]; then exe=dist/rflink/rflink.exe; fi
+          exe=dist/lyrebird/lyrebird
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=dist/lyrebird/lyrebird.exe; fi
           pytest -m frozen --frozen-exe "$exe" --req-report "build/req-report-frozen-${{ matrix.os }}.json"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -104,8 +104,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
-          name: rflink-windows-default
-          path: dist/rflink/
+          name: lyrebird-windows-default
+          path: dist/lyrebird/
 
   verification:
     name: Verification matrix

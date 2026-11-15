@@ -24,12 +24,12 @@ from synthetic.logs import (
     write_log,
 )
 
-from rflink.geometry.attitude import Attitude
-from rflink.geometry.frames import ecef_to_geodetic, geodetic_to_ecef
-from rflink.ingest import IngestError, ingest_platform, ingest_trajectory
-from rflink.scenario import load_scenario_text
-from rflink.scenario.schema import Trajectory as TrajectoryConfig
-from rflink.timeline.timebase import datetime_to_gps_ns
+from link_lyrebird.geometry.attitude import Attitude
+from link_lyrebird.geometry.frames import ecef_to_geodetic, geodetic_to_ecef
+from link_lyrebird.ingest import IngestError, ingest_platform, ingest_trajectory
+from link_lyrebird.scenario import load_scenario_text
+from link_lyrebird.scenario.schema import Trajectory as TrajectoryConfig
+from link_lyrebird.timeline.timebase import datetime_to_gps_ns
 
 EPOCH = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 EPOCH_NS = datetime_to_gps_ns(EPOCH)
@@ -371,7 +371,7 @@ def test_ingest_a_platform_from_a_scenario(folder: Path) -> None:
 
 @pytest.mark.unit
 def test_trajectory_record_checks_its_shape(folder: Path) -> None:
-    from rflink.ingest import RawSource, Trajectory
+    from link_lyrebird.ingest import RawSource, Trajectory
 
     source = RawSource(path=folder, sha256="0" * 64, size_bytes=0)
     with pytest.raises(ValueError, match="one row per sample"):

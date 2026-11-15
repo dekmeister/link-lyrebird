@@ -11,8 +11,8 @@ import pytest
 from scipy.spatial.transform import Rotation
 from synthetic.logs import circular_orbit, straight_line
 
-from rflink.timeline.grid import timeline
-from rflink.timeline.resample import resample_attitudes, resample_positions
+from link_lyrebird.timeline.grid import timeline
+from link_lyrebird.timeline.resample import resample_attitudes, resample_positions
 
 
 @pytest.mark.construct

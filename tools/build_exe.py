@@ -1,6 +1,6 @@
-"""Build the one-folder rflink executable bundle with PyInstaller.
+"""Build the one-folder lyrebird executable bundle with PyInstaller.
 
-Output: ``dist/rflink/`` containing ``rflink`` (``rflink.exe`` on Windows) and
+Output: ``dist/lyrebird/`` containing ``lyrebird`` (``lyrebird.exe`` on Windows) and
 ``_internal/``. See docs/decisions/0001-freezing-tool.md.
 
 Usage::
@@ -24,7 +24,7 @@ def main() -> int:
     native = (
         REPO_ROOT
         / "src"
-        / "rflink"
+        / "link_lyrebird"
         / "propagation"
         / "_native"
         / ("p528.dll" if sys.platform == "win32" else "libp528.so")
@@ -39,25 +39,30 @@ def main() -> int:
             "--noconfirm",
             "--clean",
             "--name",
-            "rflink",
+            "lyrebird",
             "--distpath",
             str(REPO_ROOT / "dist"),
             "--workpath",
             str(build),
             "--specpath",
             str(build),
-            # rflink.results.parquet imports pyarrow through importlib (so the
+            # link_lyrebird.results.parquet imports pyarrow through importlib (so the
             # core imports without it), which PyInstaller's analysis cannot see.
             "--hidden-import",
             "pyarrow.parquet",
             # The P.528 reference implementation (decision 0014), at the place
-            # rflink.resources.native_library looks for it.
+            # link_lyrebird.resources.native_library looks for it.
             "--add-binary",
-            f"{native}{os.pathsep}rflink/propagation/_native",
-            str(REPO_ROOT / "src" / "rflink" / "__main__.py"),
+            f"{native}{os.pathsep}link_lyrebird/propagation/_native",
+            str(REPO_ROOT / "src" / "link_lyrebird" / "__main__.py"),
         ]
     )
-    exe = REPO_ROOT / "dist" / "rflink" / ("rflink.exe" if sys.platform == "win32" else "rflink")
+    exe = (
+        REPO_ROOT
+        / "dist"
+        / "lyrebird"
+        / ("lyrebird.exe" if sys.platform == "win32" else "lyrebird")
+    )
     print(f"built {exe}")
     return 0 if exe.is_file() else 1
 

@@ -20,4 +20,4 @@ coverage.xml
 htmlcov/
 
 # Native libraries built by tools/build_p528.py
-/src/rflink/propagation/_native/
+/src/link_lyrebird/propagation/_native/

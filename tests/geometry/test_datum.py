@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from synthetic.geoid import australia_linear_grid, linear_undulation, write_gtx
 
-from rflink.geometry.datum import (
+from link_lyrebird.geometry.datum import (
     DatumError,
     GeoidGrid,
     is_equivalent_frame,
@@ -38,7 +38,7 @@ def grid_dir(tmp_path: Path) -> Path:
 def test_proj_network_is_off_even_if_the_environment_asks() -> None:
     # PROJ downloads grids itself (through libcurl, not Python sockets), so the
     # offline guard cannot see it; the module must switch it off on import.
-    code = "import pyproj, rflink.geometry.datum;print(pyproj.network.is_network_enabled())"
+    code = "import pyproj, link_lyrebird.geometry.datum;print(pyproj.network.is_network_enabled())"
     env = {**os.environ, "PROJ_NETWORK": "ON"}
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, env=env, check=True
@@ -74,7 +74,7 @@ def test_gda94_is_transformed_not_passed_through() -> None:
     lat, lon, _ = transform.transform(lat0, lon0, 0.0)
     # Design doc 4.2: GDA94 differs from WGS 84 "by more than a metre". The
     # horizontal shift is measured on the ellipsoid with local radii.
-    from rflink.geometry.ellipsoid import WGS84
+    from link_lyrebird.geometry.ellipsoid import WGS84
 
     north = (float(lat) - lat0) * WGS84.meridian_radius_m(lat0)
     east = (float(lon) - lon0) * WGS84.prime_vertical_radius_m(lat0) * math.cos(lat0)

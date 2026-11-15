@@ -12,13 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from rflink.timeline.leapseconds import (
+from link_lyrebird.timeline.leapseconds import (
     BUILT_IN,
     LeapSecondError,
     read_iers_list,
     select_table,
 )
-from rflink.timeline.timebase import datetime_to_gps_ns
+from link_lyrebird.timeline.timebase import datetime_to_gps_ns
 
 IERS_FILE = Path(__file__).resolve().parent.parent / "data" / "leap-seconds.list"
 NTP_EPOCH = date(1900, 1, 1)

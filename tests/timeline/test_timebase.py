@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 import numpy as np
 import pytest
 
-from rflink.timeline.timebase import (
+from link_lyrebird.timeline.timebase import (
     NS_PER_S,
     TimeBase,
     TimeFormat,

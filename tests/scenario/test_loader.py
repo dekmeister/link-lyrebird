@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 from design_doc import REPO_ROOT, example_scenario_yaml
 
-from rflink.scenario import (
+from link_lyrebird.scenario import (
     ScenarioFileError,
     ScenarioSchemaError,
     ScenarioVersionError,
     load_scenario,
     load_scenario_text,
 )
-from rflink.scenario.schema import ParametricF1336Omni
+from link_lyrebird.scenario.schema import ParametricF1336Omni
 
 WriteScenario = Callable[..., Path]
 

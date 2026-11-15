@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pytest
 
-from rflink.linkbudget import (
+from link_lyrebird.linkbudget import (
     NoiseModel,
     Radios,
     margin_db,
@@ -18,7 +18,7 @@ from rflink.linkbudget import (
     received_power_dbm,
     snr_db,
 )
-from rflink.propagation import free_space_loss_db
+from link_lyrebird.propagation import free_space_loss_db
 
 TOL_DB = 0.01
 

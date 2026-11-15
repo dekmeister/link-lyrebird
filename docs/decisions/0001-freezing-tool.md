@@ -7,7 +7,7 @@
 
 ## Context
 
-The Windows deliverable is a one-folder bundle containing `rflink.exe`
+The Windows deliverable is a one-folder bundle containing `lyrebird.exe`
 (design doc section 12.7). The freezing tool is a build-time tool, not a core
 dependency, but its licence must permit distributing the bundle under
 Apache-2.0. The native geospatial stack (GDAL, PROJ, pyproj, rasterio), which
@@ -25,7 +25,7 @@ arrives from Stage 2, is the main packaging risk.
 
 Use PyInstaller in one-folder (`--onedir`) mode, through `tools/build_exe.py`.
 It is installed only through the `freeze` optional dependency group and is
-never imported by `src/rflink`.
+never imported by `src/link_lyrebird`.
 
 ## Licence review
 
@@ -51,7 +51,7 @@ The review must be repeated when the pinned PyInstaller major version changes.
 
 ## Consequences
 
-- `python tools/build_exe.py` produces `dist/rflink/` containing the
+- `python tools/build_exe.py` produces `dist/lyrebird/` containing the
   executable and an `_internal/` folder.
 - One-file mode is not used (design doc section 12.7: a single-file executable
   unpacks to a temporary folder on every start and is blocked more often by

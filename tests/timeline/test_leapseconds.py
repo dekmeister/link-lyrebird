@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from rflink.timeline.leapseconds import (
+from link_lyrebird.timeline.leapseconds import (
     TABLE_EXPIRES,
     TAI_MINUS_UTC,
     LeapSecondError,

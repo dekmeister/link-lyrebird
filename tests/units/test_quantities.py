@@ -15,7 +15,7 @@ import math
 import pytest
 from design_doc import units_table
 
-from rflink.units import Dimension, UnitError, accepted_units, internal_unit, parse_quantity
+from link_lyrebird.units import Dimension, UnitError, accepted_units, internal_unit, parse_quantity
 
 # Boundary unit symbol from the design doc table -> (dimension, input, expected internal value).
 # Each case uses a value other than 1 so that a wrong factor cannot hide behind 1 x 1.

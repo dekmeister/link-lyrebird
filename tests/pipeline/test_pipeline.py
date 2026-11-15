@@ -17,9 +17,9 @@ from synthetic.logs import Motion, circular_orbit, coordinated_turn, sample_time
 from synthetic.patterns import lobe, write_grid_3d
 from synthetic.scenarios import GCS, write_link_scenario
 
-from rflink.geometry import geodetic_to_ecef, range_azimuth_elevation
-from rflink.linkbudget import Radios
-from rflink.pipeline import (
+from link_lyrebird.geometry import geodetic_to_ecef, range_azimuth_elevation
+from link_lyrebird.linkbudget import Radios
+from link_lyrebird.pipeline import (
     RESULT_COLUMNS,
     FastTerms,
     RunError,
@@ -27,7 +27,7 @@ from rflink.pipeline import (
     aggregate_link,
     compute_run,
 )
-from rflink.scenario import ScenarioError, load_scenario
+from link_lyrebird.scenario import ScenarioError, load_scenario
 
 C = 299_792_458.0
 F_HZ = 1.35e9
@@ -35,7 +35,7 @@ SECOND_NS = 1_000_000_000
 
 
 def fsl(d_m: float) -> float:
-    """Free-space loss by the closed form 20 log10(4 pi d f / c), independent of rflink."""
+    """Free-space loss by the closed form 20 log10(4 pi d f / c), independent of link-lyrebird."""
     return 20.0 * math.log10(4.0 * math.pi * d_m * F_HZ / C)
 
 
@@ -197,9 +197,9 @@ def test_worst_is_the_lowest_per_sample_sum_not_the_sum_of_minima(tmp_path: Path
     scenario = load_scenario(path)
     out = compute_run(scenario)
     # Rebuild the per-sample series from the same run's fast terms.
-    from rflink.ingest import ingest_platform
-    from rflink.pipeline import _end, _radios, _timelines, _track
-    from rflink.pipeline import fast_terms as compute_fast
+    from link_lyrebird.ingest import ingest_platform
+    from link_lyrebird.pipeline import _end, _radios, _timelines, _track
+    from link_lyrebird.pipeline import fast_terms as compute_fast
 
     logs = {"uav1": ingest_platform(scenario, "uav1")}
     epoch = 0
@@ -211,7 +211,7 @@ def test_worst_is_the_lowest_per_sample_sum_not_the_sum_of_minima(tmp_path: Path
     tx, rx = _end(scenario, link.tx, patterns), _end(scenario, link.rx, patterns)  # type: ignore[arg-type]
     radios = _radios(link, tx, rx)
     fast = compute_fast(tx, rx, tracks["gcs"], tracks["uav1"], F_HZ, radios)
-    from rflink.timeline.grid import window_bounds
+    from link_lyrebird.timeline.grid import window_bounds
 
     lo, hi = window_bounds(timelines.fast_t_s, timelines.analysis_t_s, 1.0)
     worst = col(out, "rx_power_min_dbm")
@@ -540,7 +540,7 @@ def test_columns_carry_units_and_the_manifest_records_inputs(tmp_path: Path) -> 
     assert isinstance(scenario, dict)
     assert scenario["text"] == path.read_text(encoding="utf-8")
     software = manifest["software"]
-    assert isinstance(software, dict) and "rflink" in software and "numpy" in software
+    assert isinstance(software, dict) and "link-lyrebird" in software and "numpy" in software
     link = manifest["links"][0]  # type: ignore[index]
     assert link["propagation"]["primary"]["standard"].startswith("ITU-R P.525")
     # The run identifier depends on the inputs' content: one changed log byte changes it.

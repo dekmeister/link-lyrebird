@@ -1,4 +1,4 @@
-"""``rflink run`` and ``rflink export csv`` end to end (Stage 6; design doc section 13).
+"""``lyrebird run`` and ``lyrebird export csv`` end to end (Stage 6; design doc section 13).
 
 The scenario is examples/free-space, the runnable free-space variant of the
 design doc example (decision 0013), copied to a folder whose path has spaces
@@ -17,11 +17,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from rflink.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
-from rflink.pipeline import RESULT_COLUMNS, compute_run
-from rflink.results import read_run
-from rflink.results.table import UNIT_SUFFIXES
-from rflink.scenario import load_scenario
+from link_lyrebird.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
+from link_lyrebird.pipeline import RESULT_COLUMNS, compute_run
+from link_lyrebird.results import read_run
+from link_lyrebird.results.table import UNIT_SUFFIXES
+from link_lyrebird.scenario import load_scenario
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "free-space"
 
@@ -49,7 +49,7 @@ def run(scenario: Path, out: Path, capsys: pytest.CaptureFixture[str]) -> dict[s
 def test_run_folder_schema_units_and_nulls(
     example: Path, capsys: pytest.CaptureFixture[str], core_dependency: Callable[[str], Any]
 ) -> None:
-    """PLAN.md Stage 6: rflink run on the example scenario produces a run folder
+    """PLAN.md Stage 6: lyrebird run on the example scenario produces a run folder
     whose schema, units-in-names and null handling match design doc section 13."""
     pq = core_dependency("pyarrow.parquet")
     folder = example.parent / "runs" / "first"
@@ -71,7 +71,7 @@ def test_run_folder_schema_units_and_nulls(
     assert manifest["scenario"]["text"] == example.read_text(encoding="utf-8")
     assert manifest["inputs"][0]["role"] == "log uav1"
     assert manifest["links"][0]["propagation"]["primary"]["implementation"]
-    assert arrow.schema.metadata[b"rflink_run_id"].decode() == manifest["run_id"]
+    assert arrow.schema.metadata[b"lyrebird_run_id"].decode() == manifest["run_id"]
     table, again = read_run(folder)
     assert again == manifest and table.rows == 61
 

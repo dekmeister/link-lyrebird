@@ -14,7 +14,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from rflink.geometry.attitude import Attitude, Mounting
+from link_lyrebird.geometry.attitude import Attitude, Mounting
 
 
 def hamilton(p: np.ndarray, q: np.ndarray) -> np.ndarray:

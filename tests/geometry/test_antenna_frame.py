@@ -14,9 +14,9 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from scipy.spatial.transform import Rotation
 
-from rflink.geometry.antenna_frame import antenna_position_ecef, look_angles
-from rflink.geometry.attitude import Attitude, Mounting
-from rflink.geometry.frames import ecef_to_geodetic, ecef_to_ned_matrix, geodetic_to_ecef
+from link_lyrebird.geometry.antenna_frame import antenna_position_ecef, look_angles
+from link_lyrebird.geometry.attitude import Attitude, Mounting
+from link_lyrebird.geometry.frames import ecef_to_geodetic, ecef_to_ned_matrix, geodetic_to_ecef
 
 
 def local_unit_vectors(lat_deg: float, lon_deg: float) -> dict[str, np.ndarray]:
@@ -265,7 +265,7 @@ def test_fixed_site_uses_the_same_chain(tmp_path: object) -> None:
 
     from design_doc import example_scenario_yaml
 
-    from rflink.scenario import load_scenario_text
+    from link_lyrebird.scenario import load_scenario_text
 
     scenario = load_scenario_text(example_scenario_yaml(), Path("/virtual/scenario.yaml"))
     gcs, mast = scenario.antenna("gcs/mast")
@@ -288,7 +288,7 @@ def test_far_target_direction_matches_azimuth_and_elevation(heading: float) -> N
     # -sin el). In body axes it is that vector turned by -heading about down.
     # Building NED anywhere but at the aircraft (for example at the target,
     # 2.2 degrees of arc away) moves the answer by far more than the tolerance.
-    from rflink.geometry.frames import range_azimuth_elevation
+    from link_lyrebird.geometry.frames import range_azimuth_elevation
 
     aircraft = geodetic_to_ecef(math.radians(-30.0), math.radians(140.0), 9000.0)
     target = geodetic_to_ecef(math.radians(-31.5), math.radians(141.8), 300.0)

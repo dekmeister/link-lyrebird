@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from synthetic.patterns import PEAK_DBI, SPAN_DB, lobe, write_grid_3d, write_two_cut
 
-from rflink.antenna import (
+from link_lyrebird.antenna import (
     GainQuantity,
     HalfWaveDipole,
     Isotropic,
@@ -22,13 +22,13 @@ from rflink.antenna import (
     PatternFlag,
     Provenance,
 )
-from rflink.ingest.patterns import (
+from link_lyrebird.ingest.patterns import (
     CUT_AGREEMENT_DB,
     TWO_CUT_METHOD,
     load_pattern,
     read_pattern_file,
 )
-from rflink.scenario.schema import (
+from link_lyrebird.scenario.schema import (
     ParametricF1336Omni,
     ParametricHalfWaveDipole,
     ParametricIsotropic,
@@ -205,7 +205,7 @@ def test_two_cut_cuts_must_agree_where_they_meet(folder: Path) -> None:
 
 
 HEADER = (
-    "# rflink-pattern: grid-3d 1\n# frequency: 1 GHz\n# band: 0.9 GHz to 1.1 GHz\n"
+    "# lyrebird-pattern: grid-3d 1\n# frequency: 1 GHz\n# band: 0.9 GHz to 1.1 GHz\n"
     "# quantity: gain\n# provenance: datasheet\n"
 )
 TABLE = "theta_deg,phi_deg,gain_dbi\n" + "".join(

@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from rflink.results import Column, Kind, ResultsTable, ResultsTableError, results_csv
+from link_lyrebird.results import Column, Kind, ResultsTable, ResultsTableError, results_csv
 
 
 def table() -> ResultsTable:
@@ -76,12 +76,12 @@ def test_parquet_round_trip_keeps_nulls_infinities_and_metadata(
     tmp_path: Path, core_dependency: Callable[[str], Any]
 ) -> None:
     pq = core_dependency("pyarrow.parquet")
-    from rflink.results.parquet import read_parquet, write_parquet
+    from link_lyrebird.results.parquet import read_parquet, write_parquet
 
     path = tmp_path / "r ü.parquet"
-    write_parquet(table(), path, {"rflink_run_id": "abc123"})
+    write_parquet(table(), path, {"lyrebird_run_id": "abc123"})
     back, meta = read_parquet(path)
-    assert meta == {"rflink_run_id": "abc123"}
+    assert meta == {"lyrebird_run_id": "abc123"}
     assert back.names() == table().names()
     p = back.column("rx_power_min_dbm").values
     assert p[0] == -60.5 and math.isnan(p[1]) and p[2] == -np.inf
@@ -93,7 +93,7 @@ def test_parquet_round_trip_keeps_nulls_infinities_and_metadata(
     assert list(back.column("link_id").values) == ["a", "a", "b"]
     # Deterministic: the same table gives the same bytes.
     again = tmp_path / "again.parquet"
-    write_parquet(table(), again, {"rflink_run_id": "abc123"})
+    write_parquet(table(), again, {"lyrebird_run_id": "abc123"})
     assert again.read_bytes() == path.read_bytes()
     with pytest.raises(FileExistsError):
         write_parquet(table(), path, {})

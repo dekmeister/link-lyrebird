@@ -23,8 +23,8 @@ source (docs/reference-data.md).
    Linux, MSVC on Windows) and called through Python's ctypes. No new
    Python dependency. The library is a git-ignored build product, built in
    development set-up and CI, and bundled into the executable at
-   `rflink/propagation/_native/`. It is located through the new resource
-   helper `rflink.resources` (CLAUDE.md rule 13).
+   `link_lyrebird/propagation/_native/`. It is located through the new resource
+   helper `link_lyrebird.resources` (CLAUDE.md rule 13).
 2. **Source: NTIA v5.1, vendored, with one correction.** Comparing NTIA's
    v5.1 tag with the integral software in the ITU supplement showed one
    real defect in v5.1. In `NakagamiRice.cpp`, `[d_p] - 1` should be
@@ -53,7 +53,7 @@ source (docs/reference-data.md).
    a default where the design doc states one. `time_percent` is therefore
    optional for P.528, and the manifest records whether it came from the
    scenario or the default.
-5. **Geometry handed to P.528.** P.528 works on a 6 371 km sphere. rflink
+5. **Geometry handed to P.528.** P.528 works on a 6 371 km sphere. link-lyrebird
    gives it the WGS 84 geodesic distance between the antennas' ground points
    (design doc 4.1: ground distance follows the geodesic), and each antenna's
    ellipsoidal height minus the geoid undulation. The low and high terminals
@@ -127,7 +127,7 @@ are not obvious, and for the rest to be decided without them. Result:
   (about 900 000 values, roughly 1.5 h on 4 cores) is not run; the run
   started for the gate was stopped. The sampled table test is opt-in
   (`pytest --p528-tables -k itu_tables`). It is run only when the P.528 code
-  is edited (`third_party/ntia-p528`, `src/rflink/propagation/p528.py`,
+  is edited (`third_party/ntia-p528`, `src/link_lyrebird/propagation/p528.py`,
   `tools/build_p528.py`), and not in normal or gate runs. This replaces
   PLAN.md's "across the full published grid" for Stage 7. Normal runs keep
   the fast P.528 checks: the NTIA examples, the Tables 4 and 5

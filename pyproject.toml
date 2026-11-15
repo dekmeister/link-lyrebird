@@ -3,7 +3,7 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "rflink"
+name = "link-lyrebird"
 dynamic = ["version"]
 description = "Time-varying RF link performance between antennas on moving and fixed platforms."
 readme = "README.md"
@@ -48,13 +48,13 @@ freeze = [
 ]
 
 [project.scripts]
-rflink = "rflink.cli.main:main"
+lyrebird = "link_lyrebird.cli.main:main"
 
 [tool.hatch.version]
-path = "src/rflink/__init__.py"
+path = "src/link_lyrebird/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/rflink"]
+packages = ["src/link_lyrebird"]
 
 [tool.pytest.ini_options]
 minversion = "8.3"
@@ -62,11 +62,11 @@ testpaths = ["tests"]
 pythonpath = ["tests", "tools"]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
-# Markers are registered by tests/rflink_pytest_plugin.py so that the same
+# Markers are registered by tests/lyrebird_pytest_plugin.py so that the same
 # rules apply in nested pytester runs.
 
 [tool.coverage.run]
-source = ["rflink"]
+source = ["link_lyrebird"]
 branch = true
 
 [tool.coverage.report]

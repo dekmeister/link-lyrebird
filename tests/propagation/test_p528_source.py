@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from p528_tables import ZIP_NAME, ZIP_SOURCE
 
-from rflink.propagation.p528 import _library
+from link_lyrebird.propagation.p528 import _library
 
 ROOT = Path(__file__).resolve().parents[2]
 VENDORED = ROOT / "third_party" / "ntia-p528"

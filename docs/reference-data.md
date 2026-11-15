@@ -2,7 +2,7 @@
 
 Reference material that may not be redistributed lives in `reference_data/`
 at the repository root (git-ignored) or in the folder named by
-`$RFLINK_REFERENCE_DATA`. Tests reach it through the `reference_data` pytest
+`$LYREBIRD_REFERENCE_DATA`. Tests reach it through the `reference_data` pytest
 fixture, which skips with the source shown below when a file is absent.
 `pytest --require-reference` turns those skips into failures (stage gate).
 
@@ -14,8 +14,8 @@ its SHA-256 hash, and the stage and tests that use it.
 | `geographiclib/GeodTest-short.dat.gz` | C. F. F. Karney, "Test set for geodesics" (2010), DOI 10.5281/zenodo.32156; the 1/50 sample, from <https://sourceforge.net/projects/geographiclib/files/testdata/> | `31d376e8158f7af26277d887d7a1e7726e14d172db5a848a1730dd4886ab6121` | Stage 2: `tests/geometry/test_geodesic.py` |
 | `geographiclib/GeoidHeights.dat.gz` | C. F. F. Karney, GeographicLib geoid test set: 500 000 points with EGM84, EGM96 and EGM2008 heights from NGA's harmonic synthesis programs, from the same folder | `e0b9804694b3eac78ffd0b3df9cffd30a134d72007276e732ff72f9651bc9995` | Stage 2: `tests/geometry/test_datum.py` |
 | `geoid/us_nga_egm96_15.tif` | PROJ-data, <https://cdn.proj.org/us_nga_egm96_15.tif>: NGA EGM96 15-minute geoid grid converted to GeoTIFF (public domain, US government work) | `db493027562c9b004d7220fa881f5603adada4e1c5029b933fa7de4547b0e78d` | Stage 2: `tests/geometry/test_datum.py` |
-| `itu/R-REC-P.525-5.pdf` | Recommendation ITU-R P.525-5 (11/2024), "Calculation of free-space attenuation", <https://www.itu.int/rec/R-REC-P.525/en> | `55ff9bf5bb4534b91863fd84d760fe689e2f969b91db0ea786717fd078df1da5` | Stage 7: cited in `src/rflink/propagation/p525.py` (equation 5) |
-| `itu/R-REC-P.528-5.pdf` | Recommendation ITU-R P.528-5 (09/2021), <https://www.itu.int/rec/R-REC-P.528/en> | `d174c3a86553861169f35ecf5cad468351be48a4685e28d2d3dec22fbd13c87d` | Stage 7: envelope and method cited in `src/rflink/propagation/p528.py`; Tables 4 and 5 in `tests/propagation/test_p528_source.py` |
+| `itu/R-REC-P.525-5.pdf` | Recommendation ITU-R P.525-5 (11/2024), "Calculation of free-space attenuation", <https://www.itu.int/rec/R-REC-P.525/en> | `55ff9bf5bb4534b91863fd84d760fe689e2f969b91db0ea786717fd078df1da5` | Stage 7: cited in `src/link_lyrebird/propagation/p525.py` (equation 5) |
+| `itu/R-REC-P.528-5.pdf` | Recommendation ITU-R P.528-5 (09/2021), <https://www.itu.int/rec/R-REC-P.528/en> | `d174c3a86553861169f35ecf5cad468351be48a4685e28d2d3dec22fbd13c87d` | Stage 7: envelope and method cited in `src/link_lyrebird/propagation/p528.py`; Tables 4 and 5 in `tests/propagation/test_p528_source.py` |
 | `itu/R-REC-P.528-5-202109-I!!ZIP-E.zip` | ITU-R P.528-5 supplement: 50 data tables and the integral software, same page | `64c28ec344773effc08db62b2c02489099bb29f051daaddd85c6b96e64b8a204` | Stage 7: `tests/propagation/test_p528_reference.py`, `test_p528_source.py` |
 | `ntia/p528-5.1.zip` | NTIA/ITS P.528 reference implementation, release v5.1, "Source code (zip)", <https://github.com/NTIA/p528/releases> | `52e2519b6d6648bbb56e0240a28a4bb378fd7fdad89177768b32753dc7a9fd40` | Stage 7: provenance check of `third_party/ntia-p528` in `tests/propagation/test_p528_source.py` |
 

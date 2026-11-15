@@ -1,4 +1,4 @@
-"""``rflink validate`` (Stage 1)."""
+"""``lyrebird validate`` (Stage 1)."""
 
 import subprocess
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from design_doc import example_scenario_yaml
 
-from rflink.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
+from link_lyrebird.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
 
 
 @pytest.fixture
@@ -69,7 +69,7 @@ def test_python_dash_m_validate(folder: Path) -> None:
         (bad, EXIT_INVALID_INPUT, "stderr", "unsupported schema version 9"),
     ]:
         result = subprocess.run(
-            [sys.executable, "-m", "rflink", "validate", str(path)],
+            [sys.executable, "-m", "link_lyrebird", "validate", str(path)],
             capture_output=True,
             text=True,
             encoding="utf-8",

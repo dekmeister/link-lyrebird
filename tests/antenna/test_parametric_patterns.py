@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from rflink.antenna import (
+from link_lyrebird.antenna import (
     HALF_WAVE_DIPOLE_PEAK_DIRECTIVITY,
     GainQuantity,
     HalfWaveDipole,
