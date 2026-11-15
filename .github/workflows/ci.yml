@@ -20,8 +20,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install
-        run: python -m pip install -e ".[dev]"
+      - name: Install from the lock file (ISSUE-006)
+        shell: bash
+        run: |
+          python -m pip install uv==0.13.8
+          uv lock --check
+          mkdir -p build
+          uv export --frozen --extra dev --no-emit-project -o build/requirements.txt
+          python -m pip install --require-hashes -r build/requirements.txt
+          python -m pip install --no-deps -e .
       - name: Build the P.528 library (decision 0014)
         shell: bash
         run: |
@@ -65,8 +72,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install
-        run: python -m pip install -e ".[dev,freeze]"
+      - name: Install from the lock file (ISSUE-006)
+        shell: bash
+        run: |
+          python -m pip install uv==0.13.8
+          uv lock --check
+          mkdir -p build
+          uv export --frozen --extra dev --extra freeze --no-emit-project -o build/requirements.txt
+          python -m pip install --require-hashes -r build/requirements.txt
+          python -m pip install --no-deps -e .
       - name: Build the P.528 library (decision 0014)
         shell: bash
         run: |

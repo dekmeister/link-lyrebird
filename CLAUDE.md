@@ -26,7 +26,9 @@ and ask. Do not resolve the conflict silently.
 ## Commands
 
 ```
-python -m pip install -e ".[dev]"     # set up
+python -m pip install -e ".[dev]"     # set up (CI installs from uv.lock instead)
+uv lock                                # after changing dependencies; commit uv.lock
+uv lock --check                        # is uv.lock up to date with pyproject.toml
 python tools/build_p528.py             # build the NTIA P.528 library (g++ or MSVC); needed to run P.528
 pytest                                 # full suite, offline guard on
 pytest -m "unit or property"           # fast loop
@@ -36,10 +38,11 @@ pytest --p528-tables -k itu_tables    # P.528 vs a sample of the ITU tables (~3 
                                        # tools/build_p528.py is edited. Never the full grid.
 ruff check . && ruff format --check .  # lint and format
 mypy --strict src                      # types
-python tools/licence_guard.py          # dependency licence check
+python tools/licence_guard.py          # dependency licence check; also fails if the installed
+                                       # packages differ from uv.lock (decision 0016)
 python tools/verification_matrix.py    # rebuild docs/verification-status.md
-lyrebird validate <scenario.yaml>        # schema check
-lyrebird run <scenario.yaml>             # compute a run
+lyrebird validate <scenario.yaml>      # schema check
+lyrebird run <scenario.yaml>           # compute a run
 lyrebird position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
                                        # convert one position (CRS, datum, lever arm)
 lyrebird log-summary <scenario.yaml> <platform>  # read one log as a run would
