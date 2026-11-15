@@ -18,12 +18,14 @@ classifiers = [
 # Core dependency set. Every entry here is checked by tools/licence_guard.py,
 # which fails on GPL or AGPL licences anywhere in the resolved tree.
 # Licences and reasons: docs/decisions/0005-stage-1-dependencies.md (Stage 1) and
-# docs/decisions/0007-datums-and-geoid-grids.md (pyproj, Stage 2).
+# docs/decisions/0007-datums-and-geoid-grids.md (pyproj, Stage 2); SciPy (Stage 3) is
+# named in design doc section 15 and recorded in docs/decisions/0009-antenna-mounting-frame.md.
 dependencies = [
     "numpy>=2.0",
     "pydantic>=2.7,<3",
     "pyproj>=3.6",
     "PyYAML>=6.0",
+    "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +37,7 @@ dev = [
     "mypy>=1.11",
     "packaging>=24.2",
     "types-PyYAML>=6.0",
+    "scipy-stubs>=1.11",
 ]
 # Build-time only; never imported by the core. See docs/decisions/0001-freezing-tool.md.
 freeze = [

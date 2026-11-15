@@ -164,6 +164,7 @@ Every antenna is a phase-centre position, a mounting rotation, a gain pattern on
 - Pattern angles are standard spherical coordinates: theta is the polar angle from +z (0 to 180 degrees), phi is measured from +x toward +y (0 to 360 degrees).
 - The mounting rotation (body to antenna) handles installation. A belly-mounted blade is the same pattern rotated 180 degrees in roll, not a different pattern.
 - Import adapters map each file format's native angle definitions onto theta and phi. Each adapter has a test with a known asymmetric pattern.
+- At zero mounting the antenna frame has x forward, y left and z up (body -z). The mounting rotation is given as yaw, pitch and roll in body axes, in the same 3-2-1 sense as an attitude, followed by a 180 degree turn about the rotated x axis, so a belly-mounted antenna has mounting roll 180 degrees (decision 0009).
 
 ### Gain
 
