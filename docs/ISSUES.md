@@ -10,7 +10,7 @@ Blocking questions that the plan already tracks stay in PLAN.md
 
 | ID | Title | Status | Blocks |
 | --- | --- | --- | --- |
-| ISSUE-001 | LGPL and other weak-copyleft licences in the core | Open: owner decision | Any stage that adds an LGPL dependency |
+| ISSUE-001 | LGPL and other weak-copyleft licences in the core | Open: guard policy settled 2026-11-15; certifi's place in the bundle awaits the owner | Stage 14 notices |
 | ISSUE-002 | CI has never run; nothing tested on Windows | Open | The next merge after the GitHub repository exists |
 | ISSUE-003 | Frozen-test firewall block is not proven to work | Open | Stage 0 CI exit criteria |
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
@@ -42,6 +42,15 @@ source. Options: accept with a reviewed override and a notice in Stage 14, or
 try to exclude certifi from the bundle (check that pyproj imports cleanly
 without it first). Changing it means editing `_verdict` in
 `tools/licence_guard.py` and its tests, and accepting or revising decision 0002.
+
+Update 2026-11-15, owner review: weak copyleft now fails in the core unless
+a reviewed override allows it (decision 0002, amended). certifi has a
+reviewed override. The owner asked for certifi to be left out of the offline
+bundle, but pyproj imports it unconditionally (`pyproj/__init__.py` imports
+`pyproj.network`, which imports certifi and calls `certifi.where()`), so
+leaving it out breaks `import pyproj`. Replacing it in the bundle with a stub
+would change how a bundled module is located, which needs the owner's
+agreement (CLAUDE.md). Until then certifi stays in the bundle unmodified.
 
 ## ISSUE-002: CI has never run; nothing tested on Windows
 

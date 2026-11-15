@@ -182,11 +182,44 @@ def test_metadata_fallbacks(
 
 
 @pytest.mark.unit
-def test_lgpl_core_dependency_warns(tmp_path: Path) -> None:
-    make_dist(tmp_path, "lesser", expression="LGPL-2.1-or-later")
+@pytest.mark.parametrize("expression", ["LGPL-2.1-or-later", "MPL-2.0"])
+def test_unreviewed_weak_copyleft_core_dependency_fails(tmp_path: Path, expression: str) -> None:
+    # Decision 0002 as amended by the owner (2026-11-15).
+    make_dist(tmp_path, "lesser", expression=expression)
     report = check(tmp_path, ["lesser"])
+    assert report.failed
+    assert verdicts(report) == {"lesser": "fail"}
+
+
+def _weak_override(tmp_path: Path, groups: str) -> dict[lg.NormalizedName, lg.Override]:
+    path = tmp_path / "overrides.toml"
+    path.write_text(
+        "[package.lesser]\n"
+        'licence = "MPL-2.0"\n'
+        'category = "weak_copyleft"\n'
+        f"allowed_groups = {groups}\n"
+        'reason = "used unmodified; notice shipped"\n',
+        encoding="utf-8",
+    )
+    return lg.load_overrides(path)
+
+
+@pytest.mark.unit
+def test_reviewed_weak_copyleft_core_dependency_warns(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    make_dist(site, "lesser", expression="MPL-2.0")
+    report = lg.check({"core": ["lesser"]}, [str(site)], _weak_override(tmp_path, '["core"]'))
     assert not report.failed
     assert verdicts(report) == {"lesser": "warn"}
+    assert report.entries[0].note.startswith("reviewed override")
+
+
+@pytest.mark.unit
+def test_weak_copyleft_override_for_another_group_does_not_apply(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    make_dist(site, "lesser", expression="MPL-2.0")
+    report = lg.check({"core": ["lesser"]}, [str(site)], _weak_override(tmp_path, '["build"]'))
+    assert report.failed
 
 
 @pytest.mark.unit
@@ -251,8 +284,15 @@ def test_inventory_is_written_and_deterministic(tmp_path: Path) -> None:
     make_dist(site, "alpha", expression="LGPL-3.0-only")
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text('[project]\nname = "demo"\ndependencies = ["zeta"]\n', encoding="utf-8")
+    overrides = tmp_path / "overrides.toml"
+    overrides.write_text(
+        '[package.alpha]\nlicence = "LGPL-3.0-only"\ncategory = "weak_copyleft"\n'
+        'allowed_groups = ["core"]\nreason = "reviewed"\n',
+        encoding="utf-8",
+    )
     inventory = tmp_path / "out" / "licences.md"
     args = ["--pyproject", str(pyproject), "--path", str(site), "--inventory", str(inventory)]
+    args += ["--overrides", str(overrides)]
     assert lg.main(args) == 0
     first = inventory.read_text(encoding="utf-8")
     assert lg.main(args) == 0
