@@ -1,6 +1,6 @@
 # 0007: Datum handling: transformation choice, default CRS, height datum names, geoid grids
 
-- Status: proposed (needs the project owner's agreement)
+- Status: accepted with amendments (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 2
 
@@ -81,3 +81,12 @@ four gaps:
   exist but need grid files; PROJ lists them as unavailable and they are
   recorded in `HorizontalTransform.unavailable`, so a later stage can report
   them in the manifest.
+
+## Owner review (2026-11-15)
+
+Accepted. WGS 84 is the default horizontal CRS. ETRS89, NAD83 and other
+datums that need a coordinate epoch are deferred beyond v1 and recorded as a
+known gap (ISSUE-010, deferred). The design doc states why GDA2020 is treated
+as WGS 84 (section 4.2): the frames differ by plate motion since GDA2020's
+2020.0 epoch, about 0.4 m by 2026, which is well inside the design doc's
+"well under a metre" and small against the scale of the link geometry.

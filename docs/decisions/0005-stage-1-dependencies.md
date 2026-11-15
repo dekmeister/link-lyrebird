@@ -1,7 +1,6 @@
 # 0005: Core dependencies added in Stage 1
 
-- Status: proposed (needs the project owner's agreement; added while the owner
-  was unavailable, as CLAUDE.md asks to stop on a new dependency)
+- Status: accepted (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 1
 
@@ -41,3 +40,11 @@ Transitive: pydantic-core (MIT), annotated-types (MIT), typing-extensions
   it; the Stage 1 frozen test runs `rflink validate` from the executable and
   passes on Linux. Windows is untested until CI runs (ISSUE-002).
 - Versions are lower bounds only. The lock file (ISSUE-006) is still open.
+
+## Owner review (2026-11-15)
+
+Accepted as proposed. The project licence stays Apache-2.0 (ISSUE-007): it
+lets anyone use the code commercially, and its explicit patent grant protects
+those users. certifi (MPL-2.0, pulled in by pyproj and used only for network
+downloads, which rflink switches off) is excluded from the offline frozen
+bundle; see decision 0002's amendment.

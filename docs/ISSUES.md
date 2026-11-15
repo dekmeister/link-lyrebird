@@ -16,10 +16,10 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
 | ISSUE-006 | No dependency lock file to check the licence inventory against | Open: deferred | Stage 14 |
-| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: owner decision | None |
+| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: licence confirmed 2026-11-15; draft status and project name remain | None |
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Open | None |
 | ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
-| ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: owner decision | Users of those datums |
+| ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: deferred beyond v1 (owner, 2026-11-15) | Users of those datums |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
 
@@ -123,6 +123,10 @@ Apache-2.0 `LICENSE`. Decide whether the doc should now be marked accepted
 and the licence confirmed. Section 16 also still lists open questions,
 including the project name and repository home.
 
+Update 2026-11-15: the owner confirmed Apache-2.0 (decision 0005), and the
+design doc now says so. Marking the doc accepted and naming the project
+remain open.
+
 ## ISSUE-008: Architecture diagram lost when the design doc was exported
 
 Raised 2026-11-15, Stage 0.
@@ -155,3 +159,6 @@ so data in those datums must be transformed before use. Supporting them
 needs an optional coordinate epoch on positions and logs (for example
 `crs_epoch: 2026.4`) passed to PROJ, and a test against a published
 transformation example. Decide whether v1 needs this.
+
+Update 2026-11-15: the owner deferred this beyond v1. It stays open as a
+known gap; design doc section 4.2 records it.

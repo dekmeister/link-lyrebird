@@ -1,7 +1,6 @@
 # 0009: The antenna frame at zero mounting points up
 
-- Status: proposed (needs the project owner's agreement: it fills a gap in a
-  convention)
+- Status: accepted (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 3
 
@@ -64,3 +63,9 @@ for type checking. `rflink position` gains `--attitude-ypr` and
 `--lever-arm`, which print the antenna phase centre; the Stage 3 frozen test
 uses them to prove SciPy works in the executable (PLAN.md has no Stage 3
 frozen check, but CLAUDE.md asks for one when a native library is added).
+
+## Owner review (2026-11-15)
+
+Accepted as proposed. The code names the conventions it matches: pattern
+angles in the spherical coordinates of IEEE Std 149 (theta from +z, phi from
++x toward +y), aerospace body axes (x forward, y right, z down) and local NED.

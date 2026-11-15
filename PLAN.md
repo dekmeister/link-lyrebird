@@ -17,7 +17,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 1 | Units, quantities and scenario schema | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen check |
 | 2 | Geodesy and frames | Merged; CI pending (decision 0003). Local Linux gate passes with reference data, including the frozen check |
 | 3 | Attitude, lever arms and look angles | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for SciPy |
-| 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-timeline rate and gap limit have no defaults yet (decision 0010) |
+| 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-step default and required gap limit settled in decision 0010's review; scenario keys arrive in Stage 6 |
 | 5 | Antenna patterns and polarisation | Not started |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Not started |
 | 7 | Propagation plugin framework and P.528 | Not started |
@@ -349,6 +349,14 @@ alteration.
 - Link budget assembly, noise model, SNR and margin, per-term storage.
 - Run folder: Parquet results, JSON manifest with hashes and versions.
 - CLI: `rflink validate`, `rflink run`, `rflink export csv`.
+- Timeline keys (decisions 0010, 0011): a required gap limit; an optional
+  fast step defaulting to the slowest log's median interval; an optional
+  analysis step defaulting to the fast step (no slow terms yet).
+- Free-space loss at the fast rate; worst, mean and best formed from
+  per-sample sums, with each row's terms taken from the sample where the
+  worst or best occurred (decision 0011).
+- The leap-second assumption (decision 0010) recorded in the manifest and
+  flagged on the results that depend on it.
 
 **Exit criteria (automated)**
 - `unit`: free-space loss at 1000 MHz and 100 km is 132.45 dB (0.01 dB).
@@ -365,6 +373,15 @@ alteration.
   schema, units-in-names and null handling match design doc section 13.
 - `e2e`: running twice gives byte-identical result files; changing one input
   byte changes the manifest hash.
+- `construct`: two antennas whose lowest gains fall on different fast
+  samples give a worst margin equal to the lowest per-sample sum, not the
+  sum of the separate minima; the worst row's terms add up to its margin.
+- `unit`: the linear-mean margin of a window equals the hand-computed mean
+  of the per-sample received powers in watts.
+- `construct`: a log with a one-minute dropout longer than the gap limit
+  gives null steps for the dropout and valid steps on both sides.
+- `unit`: a scenario without a gap limit fails validation; one without an
+  analysis step uses the fast step, and the manifest records both.
 - `golden`: the first golden run is recorded, after the tests above pass.
 
 ## Stage 7: Propagation plugin framework and P.528
@@ -406,6 +423,8 @@ comes from the reference implementation.
 - Buildings as extruded footprints merged into profiles (replace or add rule).
 - Composite method: P.528 with masking and P.526, flagged as composite.
 - The synthetic DEM generator fixture.
+- The terrain limit on the default analysis step (decision 0011), with k_nu
+  taken from the text of P.526.
 
 **Exit criteria (automated)**
 - `construct`: on a flat synthetic DEM, profile heights equal the constant
@@ -426,6 +445,9 @@ comes from the reference implementation.
   (asserted by a spy model plugin).
 - `reference`: the same DEM read in two different CRSs gives profiles that
   agree within the resampling tolerance.
+- `construct`: a reference flight over a synthetic ridge run at the default
+  analysis step and at a quarter of it gives slow terms that agree within
+  0.5 dB (decision 0011).
 
 ## Stage 9: Additional models: ITM and two-ray
 
@@ -608,7 +630,7 @@ Depends on the chosen visual direction from the design exploration.
 | Question | Blocks |
 | --- | --- |
 | First real log formats and what they report | Stage 4 (beyond the generic CSV adapter) |
-| Fast-timeline rate and default gap limit (Stage 4 built without defaults; decision 0010) | Stage 6 |
+| ~~Fast-timeline rate and default gap limit~~ Resolved: fast step defaults to the slowest log's interval, gap limit required ([0010](docs/decisions/0010-timeline-and-log-ingestion.md)); analysis step from an error budget ([0011](docs/decisions/0011-analysis-step-and-aggregation.md)) | Stage 6 |
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method | Stage 5 |
 | P.528 binding approach | Stage 7 |

@@ -1,6 +1,6 @@
 # 0002: Licence guard classification policy
 
-- Status: proposed (needs the project owner's agreement)
+- Status: accepted with an amendment (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 0
 
@@ -40,3 +40,11 @@ LGPL in a frozen bundle comes with obligations: the user must be able to
 replace the library, and its notices must be shipped. If weak copyleft should
 fail rather than warn, change `_verdict` in `tools/licence_guard.py` and its
 unit tests.
+
+## Owner review (2026-11-15)
+
+Accepted, except that weak copyleft (LGPL, MPL, EPL, CDDL) **fails** in the
+core instead of passing with a warning. A weak-copyleft package may enter the
+core only through a reviewed entry in `tools/licence_overrides.toml` that
+states why it is needed and what notice obligations follow. This closes
+ISSUE-001.
