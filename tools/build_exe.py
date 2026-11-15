@@ -34,6 +34,10 @@ def main() -> int:
             str(build),
             "--specpath",
             str(build),
+            # rflink.results.parquet imports pyarrow through importlib (so the
+            # core imports without it), which PyInstaller's analysis cannot see.
+            "--hidden-import",
+            "pyarrow.parquet",
             str(REPO_ROOT / "src" / "rflink" / "__main__.py"),
         ]
     )

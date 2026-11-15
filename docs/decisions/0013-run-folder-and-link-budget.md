@@ -137,11 +137,15 @@ development environment. Consequences:
   are missing, the run identifier in the metadata, CSV identical to the
   venv's, and refusal of an overwrite and of a tampered file.
 
-**Stage 6 is not merged.** The gate needs pyarrow installed, the e2e and
-frozen tests run, and coverage of `rflink.results` measured with them.
+**Resolved the same day.** The owner installed pyarrow 26.0.1 in the
+development environment. The full gate then passed (715 tests, coverage
+98 %, 91 of 91 requirements verified). The frozen run check first failed:
+the importlib import hid pyarrow from PyInstaller's analysis. It passed once
+`tools/build_exe.py` named `pyarrow.parquet` as a hidden import. Stage 6 was
+then merged.
 
 ## Consequences
 
 - Design doc sections 6.2, 9 and 13.1 each gain one appended bullet, and the
   section 9 example gains the keys above.
-- PLAN.md's Stage 6 row records the blocked gate.
+- PLAN.md's Stage 6 row records the gate.
