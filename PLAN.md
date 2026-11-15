@@ -355,8 +355,11 @@ alteration.
 - Free-space loss at the fast rate; worst, mean and best formed from
   per-sample sums, with each row's terms taken from the sample where the
   worst or best occurred (decision 0011).
-- The leap-second assumption (decision 0010) recorded in the manifest and
-  flagged on the results that depend on it.
+- Leap-second scenario keys (decision 0010, owner-review amendment 1): a
+  newer IERS `leap-seconds.list`, used when it expires later than the
+  built-in table, and an opt-in assumption of no new leap seconds after the
+  expiry, recorded in the manifest and flagged on the results that depend
+  on it.
 
 **Exit criteria (automated)**
 - `unit`: free-space loss at 1000 MHz and 100 km is 132.45 dB (0.01 dB).
