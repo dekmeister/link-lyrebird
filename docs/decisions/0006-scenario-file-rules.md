@@ -38,7 +38,10 @@ number, so Stage 1 has to fix them.
 5. **Paths.** `/` is the separator on every platform; a backslash is an error
    rather than a guess, so a scenario folder moves between Windows and Linux
    unchanged. Relative paths resolve against the scenario file's folder;
-   absolute paths are kept.
+   absolute paths are kept. An absolute path starts with `/` or a Windows
+   drive (`D:/data/dem.tif`); a drive without a root (`D:data/dem.tif`) is an
+   error. (Clarified 2026-11-15 after the first Windows CI run, which showed
+   that a drive path was being joined onto the scenario folder.)
 6. **Timestamps.** ISO 8601 with date and time to the second, up to six
    fractional digits, ending in `Z` or `+00:00`. No zone, or another offset,
    is an error: local time is never assumed.

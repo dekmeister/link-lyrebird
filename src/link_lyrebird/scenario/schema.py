@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -112,8 +112,16 @@ def _resolve_path(value: object, info: ValidationInfo) -> Path:
     base = context.get("base_dir")
     if not isinstance(base, Path):
         raise ValueError("internal error: no scenario folder given to resolve paths against")
-    relative = PurePosixPath(value)
-    return (base / Path(*relative.parts)).resolve() if not relative.is_absolute() else Path(value)
+    posix, windows = PurePosixPath(value), PureWindowsPath(value)
+    if windows.drive and not windows.is_absolute():
+        raise ValueError(
+            f"a path with a drive letter must be absolute, as 'D:/folder/file': {value!r}"
+        )
+    # Absolute is a leading '/' or a Windows drive ('D:/...'): PurePosixPath alone
+    # calls 'D:/data/dem.tif' relative and would join it onto the scenario folder.
+    if posix.is_absolute() or windows.is_absolute():
+        return Path(value)
+    return (base / Path(*posix.parts)).resolve()
 
 
 ScenarioPath = Annotated[Path, BeforeValidator(_resolve_path)]

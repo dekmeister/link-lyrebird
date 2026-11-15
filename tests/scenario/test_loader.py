@@ -113,6 +113,29 @@ def test_absolute_paths_are_kept(write_scenario: WriteScenario, example_yaml: st
 
 
 @pytest.mark.unit
+def test_windows_drive_paths_are_absolute_not_joined_to_the_scenario_folder(
+    write_scenario: WriteScenario, example_yaml: str
+) -> None:
+    # Decision 0006, item 5. PurePosixPath("D:/elsewhere/dem.tif") is *relative*,
+    # so the first Windows CI run joined it onto the scenario folder. The path
+    # must come back exactly as written, on every platform (this test failed on
+    # Linux too before the fix: the result started with the scenario folder).
+    text = example_yaml.replace("data/dem.tif", "D:/elsewhere/dem.tif")
+    dem = load_scenario(write_scenario(text)).document.environment.dem
+    assert dem is not None
+    assert dem.path == Path("D:/elsewhere/dem.tif")
+
+
+@pytest.mark.unit
+def test_drive_relative_path_is_rejected(write_scenario: WriteScenario, example_yaml: str) -> None:
+    # "D:elsewhere/dem.tif" means "relative to the current folder of drive D":
+    # neither the scenario folder nor absolute, so it is an error, not a guess.
+    text = example_yaml.replace("data/dem.tif", "D:elsewhere/dem.tif")
+    with pytest.raises(ScenarioSchemaError, match="drive letter must be absolute"):
+        load_scenario(write_scenario(text))
+
+
+@pytest.mark.unit
 def test_shipped_example_matches_design_doc() -> None:
     # examples/example-flight/scenario.yaml is the design doc example, so the
     # file users start from (and the frozen test uses) cannot drift.

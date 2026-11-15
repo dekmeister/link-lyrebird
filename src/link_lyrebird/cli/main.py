@@ -361,11 +361,32 @@ def _log_summary(scenario_path: Path, platform_id: str) -> int:
     return EXIT_OK
 
 
+def _use_utf8_output() -> None:
+    """Write standard output and error as UTF-8, whatever the platform's code page.
+
+    Paths and scenario text may hold any Unicode character (CLAUDE.md rule 13).
+    On Windows, output that is piped or redirected would otherwise use the
+    locale's code page (such as cp1252), which cannot hold every character and
+    cannot be read back as UTF-8 by the program that started the command.
+    A character that still cannot be encoded (a lone surrogate from an
+    undecodable file name) is written as a backslash escape, never an error.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (ValueError, OSError):
+            continue  # a stream that cannot change keeps its encoding
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``lyrebird`` command and return the process exit code.
 
     ``argv`` excludes the program name; ``None`` reads ``sys.argv``.
     """
+    _use_utf8_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "validate":
