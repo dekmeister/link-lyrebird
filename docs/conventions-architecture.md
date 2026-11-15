@@ -56,7 +56,7 @@ Seven rules protect the rigour of the results. Every later section applies them.
 
 ## 3. Conventions: units, quantities and time
 
-All internal values are SI in float64, and all logarithmic values name their reference. Conversion happens only at the boundaries: config files, the viewer and exports.
+All internal values are SI in float64, and all logarithmic values name their reference. The one exception is power level, which is held in dBm to match common radio practice (decision 0004); linear power is in watts. Conversion happens only at the boundaries: config files, the viewer and exports.
 
 ### Units
 
@@ -66,7 +66,8 @@ All internal values are SI in float64, and all logarithmic values name their ref
 | Time | second | `_s` | ISO 8601 UTC |
 | Frequency, bandwidth | hertz | `_hz` | kHz, MHz, GHz |
 | Angle | radian | `_rad` | degree |
-| Power level | dBW | `_dbw` | dBW or dBm |
+| Power level | dBm | `_dbm` | dBm or dBW |
+| Power, linear (for summation) | watt | `_w` | W, mW |
 | Gain | dBi | `_dbi` | dBi |
 | Loss, ratio | dB | `_db` | dB |
 | Temperature | kelvin | `_k` | K |
@@ -200,12 +201,12 @@ P_r = P_t - L_{tx} + G_t(\theta_t, \phi_t) - L_b - L_{pol} + G_r(\theta_r, \phi_
 
 | Term | Meaning | Unit |
 | --- | --- | --- |
-| P\_t | Transmitter output power | dBW |
+| P\_t | Transmitter output power | dBm |
 | L\_tx, L\_rx | Feeder and connector losses on each side | dB |
 | G\_t, G\_r | Antenna gains toward the other antenna, from the pattern lookup | dBi |
 | L\_b | Basic transmission loss between isotropic antennas, as defined in ITU-R P.341 | dB |
 | L\_pol | Polarisation mismatch loss | dB |
-| P\_r | Power at the receiver input | dBW |
+| P\_r | Power at the receiver input | dBm |
 
 - L\_b is the sum of the terms the selected propagation models return: free-space loss plus diffraction, atmospheric and any other components. The components are stored separately.
 - EIRP toward the receiver is P\_t - L\_tx + G\_t.
@@ -220,10 +221,10 @@ T_{sys} = T_a + T_{phys}\,(l_{rx} - 1) + l_{rx}\, T_0\,(f - 1)
 ```
 
 ```latex
-N = 10 \log_{10}(k\, T_{sys}\, B), \qquad SNR = (P_r + L_{rx}) - N, \qquad M = SNR - SNR_{req}
+N = 10 \log_{10}\!\left(\frac{k\, T_{sys}\, B}{1\ \text{mW}}\right), \qquad SNR = (P_r + L_{rx}) - N, \qquad M = SNR - SNR_{req}
 ```
 
-- Lower-case l\_rx and f are the linear feeder loss and receiver noise factor. T\_0 is 290 K, T\_phys is the feeder's physical temperature, B is the receiver noise bandwidth.
+- Lower-case l\_rx and f are the linear feeder loss and receiver noise factor. T\_0 is 290 K, T\_phys is the feeder's physical temperature, B is the receiver noise bandwidth. N is in dBm, so the reference power is 1 mW.
 - T\_a is the antenna noise temperature. External noise from ITU-R P.372 is the intended source, because man-made and galactic noise often dominate receiver noise at VHF and below.
 - A simpler mode is also supported: margin as P\_r minus a declared receiver sensitivity.
 
@@ -527,7 +528,7 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 ### Run folder
 
 - Results are stored as Parquet: one row per link per analysis step, one column per link budget term, plus flags.
-- Column names carry units (`rx_power_dbw`, `range_m`, `margin_min_db`).
+- Column names carry units (`rx_power_dbm`, `range_m`, `margin_min_db`).
 - Missing values are nulls, never zeros or sentinel numbers.
 - The manifest is a JSON file holding the scenario file as run, a SHA-256 hash of every input file, the software version, each model's standard and implementation version, and the run time.
 - A run is immutable. Changing anything produces a new run.
@@ -596,7 +597,7 @@ These need a decision before or during the first vertical slice.
 - [ ] Which log formats come first, and what do they report (position reference point, attitude, time base, RSSI)?
 - [ ] What is the highest log rate, and what fast-timeline rate is actually needed for attitude effects?
 - [ ] Default analysis step and maximum interpolation gap.
-- [ ] Internal power reference: dBW as proposed, or dBm to match common radio practice?
+- [x] Internal power reference: dBm (decision 0004).
 - [ ] Which method reconstructs a 3D pattern from two principal cuts?
 - [ ] Are installed or measured patterns available, or only datasheet cuts?
 - [ ] Terrain tile format and conversion tool for the viewer, including its licence.
