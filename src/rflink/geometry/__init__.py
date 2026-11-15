@@ -1,6 +1,11 @@
 """Geometry: ellipsoid, frames, geodesics, datums, attitude and antenna look angles."""
 
-from rflink.geometry.antenna_frame import LookAngles, antenna_position_ecef, look_angles
+from rflink.geometry.antenna_frame import (
+    LookAngles,
+    antenna_position_ecef,
+    antenna_vector_to_ecef,
+    look_angles,
+)
 from rflink.geometry.attitude import Attitude, Mounting
 from rflink.geometry.datum import (
     DEFAULT_CRS,
@@ -45,6 +50,7 @@ __all__ = [
     "Mounting",
     "PositionConverter",
     "antenna_position_ecef",
+    "antenna_vector_to_ecef",
     "ecef_to_geodetic",
     "ecef_to_ned_matrix",
     "ecef_vector_to_ned",

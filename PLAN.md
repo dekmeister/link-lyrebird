@@ -18,7 +18,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 2 | Geodesy and frames | Merged; CI pending (decision 0003). Local Linux gate passes with reference data, including the frozen check |
 | 3 | Attitude, lever arms and look angles | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for SciPy |
 | 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-step default and required gap limit settled in decision 0010's review; scenario keys arrive in Stage 6 |
-| 5 | Antenna patterns and polarisation | Not started |
+| 5 | Antenna patterns and polarisation | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Not started |
 | 7 | Propagation plugin framework and P.528 | Not started |
 | 8 | Terrain, line of sight, diffraction and buildings | Not started |
@@ -144,6 +144,7 @@ blocked. Each stage adds the check for what it introduced:
 | 2 | A datum transformation and a geoid conversion succeed (proves PROJ data files are bundled) |
 | 3 | `rflink.exe position` with an attitude and lever arm matches the unfrozen result (proves SciPy is bundled; added because SciPy is a native library) |
 | 4 | `rflink.exe log-summary` reads a synthetic CSV log and matches the unfrozen result (added because Stage 4 adds a file format) |
+| 5 | `rflink.exe pattern` reads a grid-3d and a two-cut pattern file and matches the unfrozen lookup (added because Stage 5 adds a file format) |
 | 6 | `rflink.exe run` matches the unfrozen run on the same machine byte for byte |
 | 7 | A P.528 scenario runs (proves the native propagation library loads) |
 | 8 | A terrain scenario reads a GeoTIFF DEM and a GeoPackage (proves GDAL drivers and data are bundled) |
@@ -635,7 +636,7 @@ Depends on the chosen visual direction from the design exploration.
 | First real log formats and what they report | Stage 4 (beyond the generic CSV adapter) |
 | ~~Fast-timeline rate and default gap limit~~ Resolved: fast step defaults to the slowest log's interval, gap limit required ([0010](docs/decisions/0010-timeline-and-log-ingestion.md)); analysis step from an error budget ([0011](docs/decisions/0011-analysis-step-and-aggregation.md)) | Stage 6 |
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
-| Two-cut pattern reconstruction method | Stage 5 |
+| Two-cut pattern reconstruction method. Placeholder `rflink-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
 | P.528 binding approach | Stage 7 |
 | Confirm the composite airborne-over-terrain method | Stage 8 |
 | Terrain tile format and tool | Stage 12 |
