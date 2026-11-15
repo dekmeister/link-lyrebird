@@ -1,7 +1,6 @@
 # 0008: Geodetic-ECEF round-trip tolerance is 1e-8 m, not 1e-9 m
 
-- Status: proposed (needs the project owner's agreement: it changes a PLAN.md
-  exit criterion)
+- Status: accepted (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 2
 
@@ -49,3 +48,8 @@ long the inverse azimuth cannot be checked to 1e-9 degree. The geodesic test
 checks distances on all 10,000 lines and azimuths on the blocks where the
 comparison is meaningful, and states the subset and the reasons in its
 docstring.
+
+## Owner review (2026-11-15)
+
+Accepted: 1e-8 m. If a CI platform exceeds it, report the measurement to the
+owner rather than loosening the tolerance.

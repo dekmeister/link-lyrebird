@@ -12,7 +12,7 @@ This document fixes the conventions and the architecture before any code is writ
 
 | Topic | Decision |
 | --- | --- |
-| Licence | Apache-2.0 (proposed) |
+| Licence | Apache-2.0 (decision 0005) |
 | Deployment | Single user, one machine, offline by default |
 | Target platform | Windows, delivered as a self-contained executable; Linux supported for development and CI |
 | Core | Python library and CLI, usable without any GUI |
@@ -84,6 +84,7 @@ All internal values are SI in float64, and all logarithmic values name their ref
 - Each log source may carry a declared clock offset. Cross-vehicle alignment is an explicit, recorded input.
 - Signal propagation delay is ignored for geometry in v1. At 300 km range the delay is 1 ms, which is 0.1 m of travel at 100 m/s.
 - A declared clock offset is added to the log's times: true time = log time + offset (decision 0010).
+- Leap seconds come from a built-in IERS table that is valid until its expiry date. A UTC instant on or after the expiry is refused unless the scenario names a newer IERS `leap-seconds.list` or opts in to assuming that no leap second was added after the expiry; that assumption is recorded and every result that depends on it is flagged (decision 0010).
 
 ### Interpolation
 
@@ -91,6 +92,7 @@ All internal values are SI in float64, and all logarithmic values name their ref
 - Attitude is interpolated by quaternion SLERP. Euler angles are never interpolated.
 - No extrapolation. A gap longer than a configurable limit marks every affected time step invalid, and invalid steps propagate to the results as missing, not as zeros.
 - A time step that falls exactly on a sample takes that sample's value; a gap is the interval between two consecutive valid samples (decision 0010).
+- The gap limit is a required scenario value with no default. A dropout longer than it gives null time steps for its duration; the run continues on the far side and replay passes through the null steps. Interpolating across short dropouts is a future option (decision 0010).
 
 ## 4. Conventions: frames, datums and attitude
 
@@ -117,6 +119,7 @@ All positions are computed in WGS 84 ECEF, all heights are ellipsoidal, and all 
 - GDA94 and other older datums differ by more than a metre and must be transformed.
 - A position or log that names no CRS is in WGS 84 (EPSG:4326) (decision 0007).
 - A PROJ transformation is used only if PROJ states its accuracy as better than 1 m and it is neither a null operation nor time-dependent; a CRS with no such transformation to WGS 84, ITRF2014 or GDA2020 is rejected (decision 0007).
+- GDA2020 is treated as WGS 84 because the two differ only by plate motion since GDA2020's 2020.0 reference epoch, about 0.4 m by 2026: inside the "well under a metre" above and small against link geometry. ETRS89, NAD83 and other datums whose transformation needs a coordinate epoch are rejected in v1; supporting them is a known gap (decision 0007, ISSUE-010).
 
 ### Vertical datum
 
@@ -167,6 +170,7 @@ Every antenna is a phase-centre position, a mounting rotation, a gain pattern on
 - The mounting rotation (body to antenna) handles installation. A belly-mounted blade is the same pattern rotated 180 degrees in roll, not a different pattern.
 - Import adapters map each file format's native angle definitions onto theta and phi. Each adapter has a test with a known asymmetric pattern.
 - At zero mounting the antenna frame has x forward, y left and z up (body -z). The mounting rotation is given as yaw, pitch and roll in body axes, in the same 3-2-1 sense as an attitude, followed by a 180 degree turn about the rotated x axis, so a belly-mounted antenna has mounting roll 180 degrees (decision 0009).
+- These match established practice: theta and phi are the spherical coordinates of IEEE Std 149, the body frame is the aerospace body axes, and attitude is referred to local NED (decision 0009).
 
 ### Gain
 
@@ -456,16 +460,17 @@ A run is computed once, in full, before replay. The pipeline works at two rates 
 ### Pipeline
 
 1. **Ingest.** Adapters convert each log to a trajectory in internal conventions. The raw file is hashed and left untouched.
-2. **Fast timeline.** Trajectories are resampled to a common fast rate, set by the scenario and capped by the slowest useful log rate.
-3. **Fast geometry.** Antenna positions, look angles, antenna gains and polarisation loss are computed at the fast rate.
-4. **Analysis timeline.** A coarser analysis step is defined (default 1 s, configurable).
-5. **Slow terms.** Path profiles and propagation models run once per analysis step.
-6. **Aggregation.** Fast terms are reduced onto the analysis step as minimum, linear mean and maximum. The link budget is formed for each, giving a worst, mean and best margin per step.
+2. **Fast timeline.** Trajectories are resampled to a common fast rate, set by the scenario and capped by the slowest useful log rate. By default the fast step equals the slowest log's median sample interval (decision 0010).
+3. **Fast geometry.** Antenna positions, look angles, antenna gains and polarisation loss are computed at the fast rate. So is free-space loss, which is cheap and changes quickly at short range (decision 0011).
+4. **Analysis timeline.** A coarser analysis step is defined. The scenario may set it; otherwise it is the largest step that keeps the error in the slow terms within 0.5 dB, and never finer than the fast step (decision 0011).
+5. **Slow terms.** Path profiles and propagation models run once per analysis step, at the step's centre. A model's result enters every fast sample of the step as its excess over the free-space loss at the step's centre (decision 0011).
+6. **Aggregation.** Fast terms are reduced onto the analysis step as minimum, linear mean and maximum. The link budget is summed at each fast sample first, so the worst and best are received powers that actually occurred and the mean is taken in linear watts; this gives a worst, mean and best margin per step, whose stored terms are those of the sample where each occurred (decision 0011).
 7. **Store.** Results, flags and the manifest are written as one immutable run.
 
 - Decimation by simply dropping samples is not used, because it aliases roll and pitch oscillations into the gain.
 - The fast-rate series can optionally be stored for selected links and time windows when detail is needed.
 - Analysis step k aggregates the fast samples in the half-open window [T_k - step/2, T_k + step/2); a step whose window is empty or holds a missing sample has no aggregate (decision 0010).
+- Default analysis step: Δt ≤ 2ε / |dL/dt| over every slow term, with ε = 0.5 dB. With free space only there is no slow term, and the default equals the fast step. With terrain, the limit comes from the ray moving past an obstacle by a fraction of the first Fresnel radius; Stage 8 implements it with a convergence test. The step used and its inputs are recorded in the manifest (decision 0011).
 
 ### Performance measures
 
@@ -582,7 +587,7 @@ Each layer is verified against an independent reference with a stated tolerance,
 
 ## 15. Licensing and dependencies
 
-The project is proposed as Apache-2.0, with only permissively licensed dependencies in the core. The licences below are from memory unless a source is linked, and must be confirmed in a dependency audit when versions are pinned.
+The project is licensed Apache-2.0 (decision 0005), with only permissively licensed dependencies in the core. The licences below are from memory unless a source is linked, and must be confirmed in a dependency audit when versions are pinned.
 
 | Dependency | Role | Licence (to confirm) | Position |
 | --- | --- | --- | --- |
@@ -602,14 +607,15 @@ The project is proposed as Apache-2.0, with only permissively licensed dependenc
 - Wrapped native libraries are pinned to a release and built from source in the project's own build.
 - Models implemented from a Recommendation cite its number and version in code and in results.
 - A licence inventory file is generated in the build and checked in continuous integration.
+- Weak-copyleft licences (LGPL, MPL, EPL, CDDL) fail the licence guard in the core unless a reviewed override allows them and records the notice obligations. certifi, which pyproj needs only for network downloads, is left out of the offline bundle (decision 0002).
 
 ## 16. Open questions
 
 These need a decision before or during the first vertical slice.
 
 - [ ] Which log formats come first, and what do they report (position reference point, attitude, time base, RSSI)?
-- [ ] What is the highest log rate, and what fast-timeline rate is actually needed for attitude effects?
-- [ ] Default analysis step and maximum interpolation gap.
+- [ ] What is the highest log rate, and what fast-timeline rate is actually needed for attitude effects? (Default fixed: the slowest log's sample interval, decision 0010.)
+- [x] Default analysis step and maximum interpolation gap: the step from an error budget, the gap limit a required scenario value (decisions 0010, 0011).
 - [x] Internal power reference: dBm (decision 0004).
 - [ ] Which method reconstructs a 3D pattern from two principal cuts?
 - [ ] Are installed or measured patterns available, or only datasheet cuts?

@@ -1,6 +1,6 @@
 # 0006: Scenario file rules: YAML subset, quantities, paths, timestamps, defaults
 
-- Status: proposed (needs the project owner's agreement)
+- Status: accepted (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 1
 
@@ -65,3 +65,10 @@ identifiers keep their numbers.
   provisional until Stage 5 implements it from the Recommendation's text;
   sector and dish patterns are rejected until then.
 - `reference_point` is free text. It is recorded, not interpreted.
+
+## Owner review (2026-11-15)
+
+Accepted as proposed. The open points stay with the stages named: noise
+temperatures in Stage 6, the F.1336 parameter list in Stage 5. A path written
+with backslashes must be rejected with a message that shows the corrected
+path.

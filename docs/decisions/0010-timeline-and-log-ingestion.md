@@ -1,6 +1,6 @@
 # 0010: Timeline, time bases and the generic CSV log adapter
 
-- Status: proposed (needs the project owner's agreement)
+- Status: accepted with amendments (project owner, 2026-11-15)
 - Date: 2026-11-15
 - Stage: 4
 
@@ -85,3 +85,30 @@ fast-timeline rate and the default gap limit.
   trajectory with no attitude.
 - **Real log formats** (PLAN.md open question) remain to be added as further
   adapters.
+
+## Owner review (2026-11-15)
+
+Accepted, with these amendments:
+
+1. **Leap seconds after the table expires.** A UTC instant on or after the
+   built-in table's expiry is still refused by default. The scenario may
+   name a newer IERS `leap-seconds.list`, which is used when it expires
+   later than the built-in table. The scenario may instead opt in to
+   assuming that no leap second was added after the table expires; the
+   assumption is recorded in the provenance (and in the run manifest from
+   Stage 6) and every result that depends on it is flagged. If a leap second
+   was in fact added, the error is 1 s between logs on different time bases.
+   Each release also updates the built-in table.
+2. **Fast step.** By default the fast step equals the slowest log's median
+   sample interval, which is the finest the cap in item 9 allows. A scenario
+   may request a coarser step.
+3. **Gap limit.** A required scenario value with no default, because the
+   right value depends on the vehicle's dynamics. A per-platform override may
+   be added later.
+4. **Missing samples** stay null, as in items 5, 7 and 8. Interpolating
+   across short dropouts inside an aggregation window is a future need. A
+   long dropout (for example one minute) gives null steps for its duration;
+   the run continues on the far side and replay passes through the null
+   steps.
+5. **Analysis step** and how fast terms are aggregated are settled in
+   decision 0011.
