@@ -158,6 +158,30 @@ These come from the design doc. Breaking one is a defect even if tests pass.
    the design doc in the same change. Propose; do not decide alone on
    anything that changes a convention.
 
+## Git
+
+These rules override the global "never commit" preference for this repository.
+
+- **Branches.** `main` is the only long-lived branch. Each stage gets a
+  `stage-N` branch cut from an up-to-date `main`. Only one stage branch is
+  open at a time; the exception is the viewer (Stage 13), which may be
+  pulled forward after Stage 6. Fixes to earlier stages go on a small
+  `fix/<topic>` branch off `main`; afterwards, rebase the open stage branch
+  onto `main` (or merge `main` into it if the branch has been shared).
+- **Commits.** Claude commits on the stage or fix branch whenever it is
+  satisfied with a coherent step: lint, types and the fast loop pass, and the
+  message says what changed and why. Do not commit failing or half-done work.
+- **Merges.** Claude merges a stage branch into `main` with a merge commit
+  (`git merge --no-ff`, never squash) once it is satisfied the stage gate in
+  `PLAN.md` has passed, then deletes the branch. A fix branch merges once its
+  tests pass. Never start stage N+1 before stage N is merged.
+- **Pushes.** Only the user pushes, or Claude when the user explicitly says
+  to push. Never push on Claude's own initiative, and never force-push.
+- **CI.** Until the GitHub repository exists, the CI exit criteria cannot
+  run. The owner accepted merging with them deferred (decision 0003); once
+  the remote exists, the first CI run must pass on Windows and Linux before
+  any further merge.
+
 ## Code style
 
 - Python 3.12, full type hints, `mypy --strict` clean.

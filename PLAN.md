@@ -13,7 +13,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 
 | Stage | Title | Status |
 | --- | --- | --- |
-| 0 | Repository, tooling and guard rails | In progress: all checks pass locally on Linux, including the frozen check against a Linux bundle; waiting on the first CI run on GitHub (Windows and Linux) |
+| 0 | Repository, tooling and guard rails | Merged; CI pending: every check passes locally on Linux, including the frozen check against a Linux bundle; the Windows and Linux CI run waits for the GitHub repository ([0003](docs/decisions/0003-merge-before-ci.md)) |
 | 1 | Units, quantities and scenario schema | Not started |
 | 2 | Geodesy and frames | Not started |
 | 3 | Attitude, lever arms and look angles | Not started |
