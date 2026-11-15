@@ -1,0 +1,276 @@
+"""Licence guard: GPL/AGPL in the core dependency tree fails (CLAUDE.md hard rule 10).
+
+Distributions are synthetic ``.dist-info`` folders under a temporary
+directory, so each case controls exactly what metadata the guard sees.
+"""
+
+from collections.abc import Sequence
+from pathlib import Path
+
+import licence_guard as lg
+import pytest
+
+
+def make_dist(
+    root: Path,
+    name: str,
+    *,
+    version: str = "1.0",
+    expression: str | None = None,
+    licence: str | None = None,
+    classifiers: Sequence[str] = (),
+    requires: Sequence[str] = (),
+) -> None:
+    lines = ["Metadata-Version: 2.4", f"Name: {name}", f"Version: {version}"]
+    if expression is not None:
+        lines.append(f"License-Expression: {expression}")
+    if licence is not None:
+        lines.append(f"License: {licence}")
+    lines += [f"Classifier: {c}" for c in classifiers]
+    lines += [f"Requires-Dist: {r}" for r in requires]
+    info = root / f"{name.replace('-', '_')}-{version}.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def check(root: Path, core: Sequence[str], **kwargs: object) -> lg.Report:
+    return lg.check({"core": list(core)}, [str(root)], **kwargs)  # type: ignore[arg-type]
+
+
+def verdicts(report: lg.Report) -> dict[str, str]:
+    return {e.name: e.verdict for e in report.entries}
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+@pytest.mark.parametrize("expression", ["GPL-3.0-only", "GPL-2.0-or-later", "AGPL-3.0-only"])
+def test_gpl_core_dependency_fails(tmp_path: Path, expression: str) -> None:
+    make_dist(tmp_path, "copyleft", expression=expression)
+    report = check(tmp_path, ["copyleft"])
+    assert report.failed
+    assert verdicts(report) == {"copyleft": "fail"}
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+def test_adding_gpl_package_to_pyproject_fails_the_cli(tmp_path: Path) -> None:
+    # Exit criterion: adding a GPL-licensed package to the core dependencies
+    # fails the guard. The same environment passes before it is added.
+    site = tmp_path / "site"
+    make_dist(site, "okpkg", expression="MIT")
+    make_dist(site, "gplpkg", expression="GPL-3.0-or-later")
+    pyproject = tmp_path / "pyproject.toml"
+    args = ["--pyproject", str(pyproject), "--path", str(site), "--overrides", str(tmp_path / "x")]
+
+    pyproject.write_text('[project]\nname = "demo"\ndependencies = ["okpkg"]\n', encoding="utf-8")
+    assert lg.main(args) == 0
+
+    pyproject.write_text(
+        '[project]\nname = "demo"\ndependencies = ["okpkg", "gplpkg>=1"]\n', encoding="utf-8"
+    )
+    assert lg.main(args) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+def test_transitive_gpl_dependency_fails(tmp_path: Path) -> None:
+    make_dist(tmp_path, "top", expression="MIT", requires=["middle"])
+    make_dist(tmp_path, "middle", expression="BSD-3-Clause", requires=["bottom>=2"])
+    make_dist(tmp_path, "bottom", expression="GPL-3.0-only")
+    report = check(tmp_path, ["top"])
+    assert report.failed
+    assert verdicts(report) == {"top": "ok", "middle": "ok", "bottom": "fail"}
+    assert {e.name: e.required_by for e in report.entries}["bottom"] == "middle"
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+def test_inactive_markers_and_extras_are_not_followed(tmp_path: Path) -> None:
+    make_dist(
+        tmp_path,
+        "top",
+        expression="MIT",
+        requires=['gplextra; extra == "docs"', 'gplold; python_version < "3.0"'],
+    )
+    report = check(tmp_path, ["top"])
+    assert not report.failed
+    assert verdicts(report) == {"top": "ok"}
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+def test_requested_extra_is_followed(tmp_path: Path) -> None:
+    make_dist(tmp_path, "top", expression="MIT", requires=['gplextra; extra == "docs"'])
+    make_dist(tmp_path, "gplextra", expression="GPL-3.0-only")
+    assert check(tmp_path, ["top[docs]"]).failed
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+def test_missing_dependency_fails(tmp_path: Path) -> None:
+    report = check(tmp_path, ["not-installed"])
+    assert report.failed
+    assert report.missing == ("core: not-installed (required by pyproject.toml) is not installed",)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("expression", "category"),
+    [
+        ("MIT", lg.Category.PERMISSIVE),
+        ("Apache-2.0 OR BSD-2-Clause", lg.Category.PERMISSIVE),
+        ("MIT OR GPL-3.0-only", lg.Category.PERMISSIVE),
+        ("MIT AND GPL-3.0-only", lg.Category.STRONG_COPYLEFT),
+        ("(MIT OR GPL-2.0-only) AND LGPL-2.1-only", lg.Category.WEAK_COPYLEFT),
+        ("GPL-2.0-or-later WITH Classpath-exception-2.0", lg.Category.STRONG_COPYLEFT),
+        ("LGPL-3.0-or-later", lg.Category.WEAK_COPYLEFT),
+        ("MPL-2.0", lg.Category.WEAK_COPYLEFT),
+        ("LicenseRef-Proprietary", lg.Category.UNKNOWN),
+        ("MIT AND", lg.Category.UNKNOWN),
+        ("(MIT", lg.Category.UNKNOWN),
+        ("", lg.Category.UNKNOWN),
+    ],
+)
+def test_expression_classification(expression: str, category: lg.Category) -> None:
+    assert lg.classify_expression(expression) is category
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("licence", "classifiers", "category", "source"),
+    [
+        ("BSD", (), lg.Category.PERMISSIVE, "License"),
+        ("GNU GPL v3", (), lg.Category.STRONG_COPYLEFT, "License"),
+        ("GNU Lesser General Public License", (), lg.Category.WEAK_COPYLEFT, "License"),
+        (
+            None,
+            ("License :: OSI Approved :: GNU General Public License v3 (GPLv3)",),
+            lg.Category.STRONG_COPYLEFT,
+            "classifiers",
+        ),
+        (
+            None,
+            (
+                "License :: OSI Approved :: Apache Software License",
+                "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+            ),
+            lg.Category.STRONG_COPYLEFT,
+            "classifiers",
+        ),
+        (
+            "Long licence text\nwith several lines mentioning the GPL",
+            ("License :: OSI Approved :: MIT License",),
+            lg.Category.PERMISSIVE,
+            "classifiers",
+        ),
+        ("Some custom terms", (), lg.Category.UNKNOWN, "none"),
+        (None, (), lg.Category.UNKNOWN, "none"),
+    ],
+)
+def test_metadata_fallbacks(
+    tmp_path: Path,
+    licence: str | None,
+    classifiers: tuple[str, ...],
+    category: lg.Category,
+    source: str,
+) -> None:
+    # Multi-line License fields are written as RFC 822 continuation lines.
+    text = licence.replace("\n", "\n        ") if licence else None
+    make_dist(tmp_path, "pkg", licence=text, classifiers=classifiers)
+    (info,) = (lg.licence_of(d) for d in lg.metadata.distributions(path=[str(tmp_path)]))
+    assert (info.category, info.source) == (category, source)
+
+
+@pytest.mark.unit
+def test_lgpl_core_dependency_warns(tmp_path: Path) -> None:
+    make_dist(tmp_path, "lesser", expression="LGPL-2.1-or-later")
+    report = check(tmp_path, ["lesser"])
+    assert not report.failed
+    assert verdicts(report) == {"lesser": "warn"}
+
+
+@pytest.mark.unit
+def test_unknown_licence_fails(tmp_path: Path) -> None:
+    make_dist(tmp_path, "mystery", licence="See website")
+    assert check(tmp_path, ["mystery"]).failed
+
+
+def _build_override(tmp_path: Path) -> dict[lg.NormalizedName, lg.Override]:
+    path = tmp_path / "overrides.toml"
+    path.write_text(
+        "[package.Freezer_Tool]\n"
+        'licence = "GPL-2.0-or-later WITH bootloader exception"\n'
+        'category = "strong_copyleft"\n'
+        'allowed_groups = ["build"]\n'
+        'reason = "exception permits distributing bundles"\n',
+        encoding="utf-8",
+    )
+    return lg.load_overrides(path)
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-12.7-05")
+def test_reviewed_build_tool_passes_in_build_group(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    make_dist(site, "freezer-tool", expression="GPL-2.0-or-later")
+    report = lg.check({"build": ["freezer-tool"]}, [str(site)], _build_override(tmp_path))
+    assert not report.failed
+    assert report.entries[0].note.startswith("reviewed override")
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-12.7-05")
+@pytest.mark.req("CONV-15.1-01")
+def test_reviewed_build_tool_still_fails_in_core(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    make_dist(site, "freezer-tool", expression="GPL-2.0-or-later")
+    report = lg.check({"core": ["freezer-tool"]}, [str(site)], _build_override(tmp_path))
+    assert report.failed
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-12.7-05")
+def test_unreviewed_gpl_build_tool_fails(tmp_path: Path) -> None:
+    make_dist(tmp_path, "freezer-tool", expression="GPL-2.0-or-later")
+    assert lg.check({"build": ["freezer-tool"]}, [str(tmp_path)]).failed
+
+
+@pytest.mark.unit
+def test_incomplete_override_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "overrides.toml"
+    path.write_text('[package.x]\nlicence = "MIT"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="package 'x' override"):
+        lg.load_overrides(path)
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_inventory_is_written_and_deterministic(tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    make_dist(site, "zeta", expression="MIT", requires=["alpha"])
+    make_dist(site, "alpha", expression="LGPL-3.0-only")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[project]\nname = "demo"\ndependencies = ["zeta"]\n', encoding="utf-8")
+    inventory = tmp_path / "out" / "licences.md"
+    args = ["--pyproject", str(pyproject), "--path", str(site), "--inventory", str(inventory)]
+    assert lg.main(args) == 0
+    first = inventory.read_text(encoding="utf-8")
+    assert lg.main(args) == 0
+    assert inventory.read_text(encoding="utf-8") == first
+    rows = [line for line in first.splitlines() if line.startswith("| core |")]
+    assert [row.split(" | ")[1] for row in rows] == ["alpha", "zeta"]
+    assert "| warn |" in rows[0]
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+@pytest.mark.req("CONV-12.7-05")
+def test_project_environment_passes() -> None:
+    # The real pyproject.toml, overrides and installed environment. The build
+    # group is checked only if the freeze extra is installed.
+    try:
+        lg.metadata.distribution("pyinstaller")
+        args = ["--build"]
+    except lg.metadata.PackageNotFoundError:
+        args = []
+    assert lg.main(args) == 0

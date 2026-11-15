@@ -1,0 +1,22 @@
+# Reviewed licence decisions for tools/licence_guard.py.
+#
+# An override replaces the guard's own classification for one package, but
+# only in the groups listed in allowed_groups. In any other group the declared
+# licence is judged normally, so a build tool allowed here still fails the
+# guard if it is ever added to the core dependencies.
+#
+# Each entry needs: licence (as reviewed), category (permissive,
+# weak_copyleft, unknown or strong_copyleft), allowed_groups, and reason
+# (what was read, and why distribution under Apache-2.0 is unaffected).
+
+[package.pyinstaller]
+licence = "GPL-2.0-or-later WITH PyInstaller Bootloader Exception; run-time hooks Apache-2.0"
+category = "strong_copyleft"
+allowed_groups = ["build"]
+reason = "COPYING.txt in the 6.22.3 wheel grants unlimited permission to embed the bootloader and related files and distribute the combination without GPL restriction; embedded run-time hooks and modules are Apache-2.0. See docs/decisions/0001-freezing-tool.md."
+
+[package.pyinstaller-hooks-contrib]
+licence = "GPL-2.0-or-later (build-time hooks); Apache-2.0 (run-time hooks)"
+category = "strong_copyleft"
+allowed_groups = ["build"]
+reason = "LICENSE in the 2026.10 wheel: standard hooks are GPL-2.0-or-later and run only at build time; the run-time hooks embedded in the executable are Apache-2.0. See docs/decisions/0001-freezing-tool.md."

@@ -1,0 +1,184 @@
+# CLAUDE.md
+
+Guidance for Claude Code working in this repository.
+
+## What this project is
+
+An open-source (Apache-2.0) tool that computes time-varying RF link
+performance between antennas on moving and fixed platforms from recorded
+vehicle logs, and replays the result on a 3D globe. It is an engineering
+analysis tool: a wrong number that looks right is the worst possible outcome.
+
+Working package name: `rflink` (placeholder).
+
+## Read these first
+
+- `docs/conventions-architecture.md`: the design authority. Units, frames,
+  datums, sign conventions, data model and architecture.
+- `PLAN.md`: the staged build plan, exit criteria and current status.
+- `docs/decisions/`: recorded deviations and choices.
+
+Before starting work, read the Status table in `PLAN.md` and work only on the
+stage in progress. If the request, the plan and the design doc conflict, stop
+and ask. Do not resolve the conflict silently.
+
+## Commands
+
+```
+python -m pip install -e ".[dev]"     # set up
+pytest                                 # full suite, offline guard on
+pytest -m "unit or property"           # fast loop
+pytest --require-reference             # stage gate: missing reference data fails
+ruff check . && ruff format --check .  # lint and format
+mypy --strict src                      # types
+python tools/licence_guard.py          # dependency licence check
+python tools/verification_matrix.py    # rebuild docs/verification-status.md
+rflink validate <scenario.yaml>        # schema check
+rflink run <scenario.yaml>             # compute a run
+python tools/build_exe.py              # Windows one-folder bundle (default, offline)
+python tools/build_exe.py --online     # opt-in bundle with Cesium online services
+pytest -m frozen                       # run tests against the built executable
+```
+
+CI runs on Windows and Linux. The Windows executable is built and tested at
+every stage gate (see "Windows executable track" in `PLAN.md`).
+
+## Layout
+
+```
+src/rflink/
+  units/        unit parsing, dB helpers
+  scenario/     schema and loader
+  ingest/       log adapters, pattern importers, DEM and building readers
+  timeline/     time bases, resampling, aggregation
+  geometry/     frames, rotations, look angles, profiles, line of sight
+  antenna/      patterns, lookup, polarisation
+  propagation/  plugin interface and models
+  linkbudget/   term assembly, noise, margin
+  results/      run folder, manifest, exports
+  cli/          command-line entry points
+  server/       localhost server (Stage 12 onward)
+viewer/         CesiumJS front end (Stage 13 onward)
+tests/          mirrors src; tests/data holds redistributable fixtures
+reference_data/ git-ignored; user-supplied reference material
+docs/           design doc, decisions, verification status
+tools/          guards and report generators
+```
+
+Dependencies point one way: core packages never import `server` or `viewer`.
+
+## Hard rules
+
+These come from the design doc. Breaking one is a defect even if tests pass.
+
+1. **The core computes; the viewer displays.** No analysis logic and no
+   numeric interpolation of results in the server or the front end.
+2. **Units in names.** Internal values are SI float64. Every variable, field
+   and column holding a physical quantity ends in its unit suffix
+   (`_m`, `_s`, `_hz`, `_rad`, `_dbw`, `_dbi`, `_db`, `_k`). Convert only at
+   boundaries (config, exports, UI).
+3. **Losses are positive dB; gains are signed.** Sum powers in linear watts.
+   Never average dB values.
+4. **Frames.** Compute geometry in WGS 84 ECEF. Heights are ellipsoidal
+   internally; every height input declares its vertical datum. Never compute
+   distances in a projected CRS.
+5. **Attitude.** Unit quaternions, Hamilton convention, order (x, y, z, w),
+   rotating body to local NED. Euler angles only at boundaries
+   (yaw, pitch, roll; 3-2-1). Never interpolate Euler angles; use SLERP.
+6. **Time.** Continuous seconds from the scenario epoch. Adapters declare
+   their time base. No extrapolation; gaps become nulls.
+7. **Missing is null.** Never substitute zero, a sentinel or a default for
+   missing data, missing terrain or a failed computation.
+8. **Validity envelopes.** Every propagation model declares its envelope and
+   every out-of-envelope result is flagged. Never clamp inputs to fit.
+9. **Offline by default.** The core never makes a network call. No CDN
+   links and no telemetry anywhere. Cesium's online services exist only in
+   the opt-in viewer build (`RFLINK_ONLINE_SERVICES`, default off): they are
+   compiled out of the default bundle, never enabled by a run-time setting
+   in that bundle, and never given a shipped token. Do not add any other
+   online feature, and do not change the default of the option.
+10. **Licences.** No GPL or AGPL dependency in the core. Do not copy code
+    from GPL projects. Do not commit third-party data (DEMs, imagery, geoid
+    grids, ITU files). Check the licence of anything new before adding it.
+11. **Raw inputs are read-only.** Never modify a user's log or data file.
+12. **Reproducibility.** Same inputs and version give byte-identical results.
+    No wall-clock time, random seeds or unordered iteration in result paths.
+13. **Windows is the delivery target.** Everything must work on Windows and
+    from the frozen executable. Use `pathlib`, never hard-coded separators or
+    POSIX-only calls; locate bundled data files through one resource helper,
+    never relative to the working directory; assume paths may contain spaces
+    and non-ASCII characters and that the install location is read-only.
+
+## Testing rules
+
+- Write the tests for an exit criterion before or with the code, not after.
+- **Never derive an expected value from the code under test.** Expected
+  values come from a closed-form derivation, a published source or a
+  reference implementation, and the test says which.
+- **Never invent or recall reference values.** If a number should come from a
+  standard, a paper or a dataset and the source is not in the repository or
+  `reference_data/`, write the test, mark it `needs_reference`, and tell the
+  user what to supply. Do not fill the gap with a plausible number.
+- Show the derivation for hand-calculated values in a comment: formula,
+  inputs, result.
+- State a tolerance and its reason in every numeric comparison. Do not
+  loosen a tolerance to make a test pass; find out why it fails.
+- Sign and convention tests must be able to fail: include cases where a
+  flipped sign, a swapped axis or a swapped argument order changes the answer.
+- Do not delete, skip or weaken a failing test without the user's agreement.
+- When a stage adds a native library, a data file or a new file format, add
+  the matching `frozen` test so the executable is proven to bundle it.
+- Mark each test with its class (`unit`, `property`, `reference`,
+  `construct`, `golden`, `e2e`, `bench`, `frozen`) and, where it verifies a design doc
+  statement, with `@pytest.mark.req("<id>")`.
+- Golden files change only by an explicit, explained update, never as a side
+  effect of making the suite pass.
+
+## Implementing standards
+
+- Implement from the text of the Recommendation or wrap the reference
+  implementation. Cite the document number, version and equation number in
+  the code beside each formula.
+- If the standard's text is not available to you, say so and ask for it.
+  Do not reconstruct a model from memory.
+- Record the standard and implementation version in the plugin metadata so
+  it reaches the run manifest.
+- Keep the standard's symbol names in a comment where local names differ.
+
+## Workflow
+
+1. Confirm the stage in progress in `PLAN.md`. Work on one stage per branch.
+2. Assign identifiers to the design doc statements the stage covers.
+3. Write tests for the exit criteria, then the implementation.
+4. Run the fast loop often; run the full gate before declaring the stage done.
+5. At the gate: update the Status table, regenerate the verification matrix,
+   and summarise for the user what passed, what is blocked and what was
+   decided.
+6. Record any design deviation in `docs/decisions/NNNN-title.md` and update
+   the design doc in the same change. Propose; do not decide alone on
+   anything that changes a convention.
+
+## Code style
+
+- Python 3.12, full type hints, `mypy --strict` clean.
+- Small pure functions for the maths; no hidden state; vectorise with NumPy.
+- Dataclasses or typed models for records; no bare dicts across module
+  boundaries.
+- Errors are explicit exception types with messages that name the file, key
+  or time step involved.
+- Docstrings state units, frames and sign conventions of every argument and
+  return value.
+- Australian English in documentation and user-facing text (polarisation,
+  metre, licence as a noun).
+
+## When to stop and ask
+
+- A convention is ambiguous or missing in the design doc.
+- A reference source or dataset is needed and not present.
+- A test can only pass by loosening a tolerance or changing an expected value.
+- A new dependency, a native build step or a licence question comes up.
+- Something works unfrozen but fails in the executable, and the fix would
+  change how data files or native libraries are located.
+- Anything would make the default build able to reach the network.
+- Work would cross into a later stage.
+- An item in "Open questions that block specific stages" in `PLAN.md` is reached.

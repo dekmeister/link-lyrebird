@@ -1,0 +1,49 @@
+# Requirement registry: normative statements of the design doc
+# (docs/conventions-architecture.md) and the stage that first verifies them.
+#
+# Identifier scheme (PLAN.md, "Traceability"): CONV-<section>-<nn>, where
+# <section> is the design doc section, with subsections numbered by the order
+# of their "###" headings (for example 12.7 is "Windows executable", the
+# seventh subsection of section 12), and <nn> numbers the statements in that
+# section in document order.
+#
+# Identifiers are added when their stage starts. Tests cite them with
+# @pytest.mark.req("<id>"); an identifier that is not listed here is a
+# collection error. tools/verification_matrix.py lists every entry here and
+# reports any without a passing test as unverified.
+
+[[requirement]]
+id = "CONV-2-07"
+section = "2"
+stage = 0
+text = "Offline by default. The core never makes a network call."
+
+[[requirement]]
+id = "CONV-12.7-02"
+section = "12.7"
+stage = 0
+text = "A one-folder bundle is preferred to a single-file executable."
+
+[[requirement]]
+id = "CONV-12.7-05"
+section = "12.7"
+stage = 0
+text = "The freezing tool is a build-time tool, not a core dependency. Its licence must still permit distributing the bundle under Apache-2.0, and is checked in the licence inventory."
+
+[[requirement]]
+id = "CONV-12.7-06"
+section = "12.7"
+stage = 0
+text = "An executable is built and smoke-tested in CI from the first stage onward."
+
+[[requirement]]
+id = "CONV-15.1-01"
+section = "15.1"
+stage = 0
+text = "No GPL or AGPL code is imported by the core."
+
+[[requirement]]
+id = "CONV-15.1-05"
+section = "15.1"
+stage = 0
+text = "A licence inventory file is generated in the build and checked in continuous integration."
