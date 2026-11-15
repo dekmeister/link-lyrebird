@@ -634,4 +634,4 @@ These need a decision before or during the first vertical slice.
 - [ ] Is the WebView2 runtime present on the target Windows machines, or must the viewer use the default browser or a bundled runtime?
 - [ ] Windows versions to support, GPU constraints, and whether code signing or application allowlisting is required on target machines.
 - [ ] Is an STK licence available for cross-checking a reference scenario?
-- [ ] Project name and repository home.
+- [x] Project name and repository home: link-lyrebird, `github.com/dekmeister/link-lyrebird` (decision 0015). The code still uses `rflink` until the rename.

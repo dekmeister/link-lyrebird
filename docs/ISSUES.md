@@ -16,7 +16,7 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
 | ISSUE-006 | No dependency lock file to check the licence inventory against | Open: `uv.lock` recommended, awaiting the owner's go-ahead | Stage 14 |
-| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: licence confirmed and design doc accepted 2026-11-15; only the project name remains | None |
+| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Closed 2026-11-15: licence confirmed, design doc accepted, project named link-lyrebird (decision 0015). The code rename is not done | None |
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Closed 2026-11-15 (docs/owner-review-2026-11-15) | None |
 | ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: deferred beyond v1 (owner, 2026-11-15) | Users of those datums |
@@ -153,11 +153,10 @@ including the project name and repository home.
 
 Update 2026-11-15: the owner confirmed Apache-2.0 (decision 0005), and the
 design doc now says so. The owner also accepted the design doc, and its
-status line now says so. Naming the project remains open: the owner wants an
-alliterative word-animal name, and candidates were brainstormed in the
-session of 2026-11-15. Chosen name: not yet. Before adopting one, check the
-name is free on PyPI and GitHub (the session had no network access). The
-repository home and the `rflink` package name change together with it.
+status line now says so. The owner chose the name link-lyrebird and the
+repository `github.com/dekmeister/link-lyrebird` (decision 0015), which closes
+this issue. The rename of the package and command from `rflink` is a separate
+change, not yet made.
 
 ## ISSUE-008: Architecture diagram lost when the design doc was exported
 
