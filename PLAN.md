@@ -13,14 +13,14 @@ Update this table at the end of every stage. One stage is in progress at a time.
 
 | Stage | Title | Status |
 | --- | --- | --- |
-| 0 | Repository, tooling and guard rails | Merged; CI pending: every check passes locally on Linux, including the frozen check against a Linux bundle; the Windows and Linux CI run waits for the GitHub repository ([0003](docs/decisions/0003-merge-before-ci.md)) |
-| 1 | Units, quantities and scenario schema | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen check |
-| 2 | Geodesy and frames | Merged; CI pending (decision 0003). Local Linux gate passes with reference data, including the frozen check |
-| 3 | Attitude, lever arms and look angles | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for SciPy |
-| 4 | Log ingestion and timeline | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for CSV logs. Fast-step default and required gap limit settled in decision 0010's review; scenario keys arrive in Stage 6 |
-| 5 | Antenna patterns and polarisation | Merged; CI pending (decision 0003). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review; HFSS FFD adapter wanted next (ISSUE-011) |
-| 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). Run-folder and link-budget details accepted in [0013](docs/decisions/0013-run-folder-and-link-budget.md) |
-| 7 | Propagation plugin framework and P.528 | Merged; CI pending (decision 0003). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
+| 0 | Repository, tooling and guard rails | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)); the CI criteria deferred by [0003](docs/decisions/0003-merge-before-ci.md) are now met |
+| 1 | Units, quantities and scenario schema | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen check |
+| 2 | Geodesy and frames | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes with reference data, including the frozen check |
+| 3 | Attitude, lever arms and look angles | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including a frozen check for SciPy |
+| 4 | Log ingestion and timeline | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including a frozen check for CSV logs. Fast-step default and required gap limit settled in decision 0010's review; scenario keys arrive in Stage 6 |
+| 5 | Antenna patterns and polarisation | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review; HFSS FFD adapter wanted next (ISSUE-011) |
+| 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). Run-folder and link-budget details accepted in [0013](docs/decisions/0013-run-folder-and-link-budget.md) |
+| 7 | Propagation plugin framework and P.528 | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
 | 8 | Terrain, line of sight, diffraction and buildings | Not started |
 | 9 | Additional models: ITM and two-ray | Not started |
 | 10 | Scale and performance | Not started |
