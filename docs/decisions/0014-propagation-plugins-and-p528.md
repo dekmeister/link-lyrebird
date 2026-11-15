@@ -1,7 +1,9 @@
 # 0014: Propagation plugins and ITU-R P.528-5
 
-- Status: accepted in part. The owner decided items 1 to 3 on 2026-11-15;
-  the rest are proposed and await review.
+- Status: accepted. The owner decided items 1 to 3 on 2026-11-15 and
+  delegated items 4 to 11 to the implementer the same day (see "Review").
+  Item 9 stays provisional until the Stage 8 composite-method question is
+  settled.
 - Date: 2026-11-15
 - Stage: 7
 
@@ -92,6 +94,26 @@ source (docs/reference-data.md).
     ITU-R P.525-5 (11/2024), Annex section 2.3, equation (5). That closes
     the "version not confirmed" note of decision 0013. P.525-5 states no
     validity limits.
+
+## Review (2026-11-15)
+
+The owner asked for the proposed items to be judged on whether they matter and
+are not obvious, and for the rest to be decided without them. Result:
+
+- **Accepted as proposed: 4, 6, 7, 8, 10, 11.** Each follows from a design doc
+  statement or a hard rule (4: design doc 6.3; 6: rule 8, no clamping; 7:
+  decision 0011; 10 and 11 are bookkeeping). Item 8 is a temporary
+  inconvenience that ends when Stage 8 supplies the error-budget default.
+- **Accepted, with a known approximation: 5.** P.528 works on a sphere of
+  6 371 km, so handing it the WGS 84 geodesic distance and geoid-corrected
+  heights is a close approximation, not an exact match. The difference is
+  small next to P.528's own uncertainty and is not corrected.
+- **Provisional: 9.** Which primary model `itu_p526_obstacles` may be added to
+  depends on the composite method for airborne terminals over terrain
+  (PLAN.md, Stage 8). The owner decides that at Stage 8.
+- **Not reported to NTIA (owner, 2026-11-15):** the `NakagamiRice.cpp`
+  bracket defect. The correction stays in the vendored copy and in
+  `MODIFICATIONS.md`.
 
 ## Verification
 

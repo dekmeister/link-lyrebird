@@ -1,6 +1,6 @@
 # 0013: Run folder, link budget details and the Stage 6 example
 
-- Status: proposed (awaiting owner review)
+- Status: accepted (project owner, 2026-11-15). The run folder and layout were accepted on a short review; 290 K was confirmed as the example value, and the keys stay required with no default.
 - Date: 2026-11-15
 - Stage: 6
 
@@ -27,9 +27,11 @@ where the design doc states one. So in SNR mode a receiver must declare
 `feeder_temperature: 290 K`, plus `gap_limit: 2 s`, which decision 0010
 made required.
 
-*Owner to confirm:* 290 K for both is a common engineering default. If the
-owner wants one, the design doc should state it, and the loader would then
-apply it.
+*Owner confirmed 290 K for the examples (2026-11-15).* 290 K is the IEEE
+standard reference temperature T0, and suits an antenna that looks at the
+ground. It is not right for an antenna that looks at the sky, where the
+antenna noise temperature is lower, or at VHF, where galactic noise raises
+it. For that reason the keys stay required and there is no loader default.
 
 ### Scenario keys
 

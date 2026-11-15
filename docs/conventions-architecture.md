@@ -6,7 +6,7 @@ Nov 15, 2026 · @Dek
 
 The tool computes time-varying RF link performance between antennas on moving and fixed platforms, driven by recorded vehicle logs, and replays the result on a 3D globe. It is an open-source alternative to the communications analysis part of STK, not to STK as a whole.
 
-This document fixes the conventions and the architecture before any code is written. Status: draft for review.
+This document fixes the conventions and the architecture before any code is written. Status: accepted (project owner, 2026-11-15); changes go through a decision record.
 
 ### Decisions so far
 
@@ -302,7 +302,7 @@ F_1 = \sqrt{\frac{\lambda\, d_1 d_2}{d_1 + d_2}}
 
 The system is a headless Python core that turns inputs into a stored run, plus a local viewer that only reads stored runs. The results store is the single interface between the two.
 
-&#91;embedded content: architecture · inputs, core pipeline, run folder, viewer\]
+![Architecture: a headless core writes a run; the viewer only reads it. Inputs (scenario file, vehicle logs, antenna patterns, DEM and buildings) enter the Python core (ingest, timeline, geometry, antenna, propagation, link budget), which writes the run folder. Exports and the local server read the run folder; the CesiumJS viewer reads from the local server, and terrain and image tiles come from a one-off offline tile conversion.](architecture.png)
 
 Inputs enter the core at the top and are processed in the order shown. Everything downstream, including the viewer, reads the run folder.
 
@@ -628,7 +628,7 @@ These need a decision before or during the first vertical slice.
 - [x] Default analysis step and maximum interpolation gap: the step from an error budget, the gap limit a required scenario value (decisions 0010, 0011).
 - [x] Internal power reference: dBm (decision 0004).
 - [ ] Which method reconstructs a 3D pattern from two principal cuts?
-- [ ] Are installed or measured patterns available, or only datasheet cuts?
+- [x] Are installed or measured patterns available, or only datasheet cuts? Full 3D simulated patterns from HFSS (FFD files) are the main source; datasheet cuts remain a fallback (decision 0012, ISSUE-011).
 - [ ] Terrain tile format and conversion tool for the viewer, including its licence.
 - [ ] Confirm the composite method for airborne terminals over terrain (P.528 with masking and P.526), or prefer another.
 - [ ] Is the WebView2 runtime present on the target Windows machines, or must the viewer use the default browser or a bundled runtime?
