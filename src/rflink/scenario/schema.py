@@ -81,6 +81,11 @@ Gain_dbi = Annotated[float, _quantity(Dimension.GAIN)]
 Ratio_db = Annotated[float, _quantity(Dimension.LOSS)]
 Temperature_k = Annotated[float, _quantity(Dimension.TEMPERATURE)]
 Identifier = Annotated[str, Field(pattern=_IDENTIFIER.pattern)]
+# A horizontal CRS as "AUTHORITY:CODE", for example "EPSG:4283". Whether PROJ
+# knows it and can use it is checked by the loader (decision 0007).
+CrsCode = Annotated[str, Field(pattern=r"^[A-Za-z]+:[0-9]+$")]
+# Horizontal CRS of a position or log that names none (decision 0007).
+DEFAULT_CRS = "EPSG:4326"
 # YAML sequences arrive as lists. The container is converted to a tuple (so
 # models stay immutable) while every element is still validated strictly.
 Vector3_m = Annotated[tuple[Length_m, Length_m, Length_m], Field(strict=False)]
@@ -192,6 +197,10 @@ class Environment(_Model):
     dem: Dem | None = None
     buildings: Buildings | None = None
     imagery: Imagery | None = None
+    geoid_grids: Annotated[dict[DatumName, ScenarioPath], Field(strict=False)] = Field(
+        default_factory=dict
+    )
+    """Orthometric vertical datum name -> geoid grid file (design doc 4.3; decision 0007)."""
     k_factor: float = DEFAULT_K_FACTOR
 
     @field_validator("k_factor")
@@ -209,6 +218,7 @@ class Trajectory(_Model):
     adapter: Literal["csv_generic"]
     path: ScenarioPath
     time_base: Literal["UTC", "GPS"]
+    crs: CrsCode = DEFAULT_CRS
     height_datum: DatumName
     reference_point: Annotated[str, Field(min_length=1)]
 
@@ -217,6 +227,7 @@ class FixedPosition(_Model):
     lat_rad: Annotated[Angle_rad, Field(alias="lat")]
     lon_rad: Annotated[Angle_rad, Field(alias="lon")]
     height_m: Annotated[Length_m, Field(alias="height")]
+    crs: CrsCode = DEFAULT_CRS
     height_datum: DatumName
 
     @field_validator("lat_rad")

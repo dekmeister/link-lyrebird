@@ -17,10 +17,12 @@ classifiers = [
 ]
 # Core dependency set. Every entry here is checked by tools/licence_guard.py,
 # which fails on GPL or AGPL licences anywhere in the resolved tree.
-# Licences and reasons: docs/decisions/0005-stage-1-dependencies.md.
+# Licences and reasons: docs/decisions/0005-stage-1-dependencies.md (Stage 1) and
+# docs/decisions/0007-datums-and-geoid-grids.md (pyproj, Stage 2).
 dependencies = [
     "numpy>=2.0",
     "pydantic>=2.7,<3",
+    "pyproj>=3.6",
     "PyYAML>=6.0",
 ]
 

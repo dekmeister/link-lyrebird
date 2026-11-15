@@ -113,6 +113,8 @@ All positions are computed in WGS 84 ECEF, all heights are ellipsoidal, and all 
 - Any input CRS with an EPSG code is accepted and transformed through PROJ.
 - WGS 84, ITRF2014 and GDA2020 are treated as equivalent. They differ by well under a metre, which is negligible for link geometry. This is a stated approximation.
 - GDA94 and other older datums differ by more than a metre and must be transformed.
+- A position or log that names no CRS is in WGS 84 (EPSG:4326) (decision 0007).
+- A PROJ transformation is used only if PROJ states its accuracy as better than 1 m and it is neither a null operation nor time-dependent; a CRS with no such transformation to WGS 84, ITRF2014 or GDA2020 is rejected (decision 0007).
 
 ### Vertical datum
 
@@ -126,6 +128,7 @@ h = H + N
 
 - Here h is ellipsoidal height, H is orthometric height and N is the geoid undulation. Typical sources: SRTM uses EGM96, Copernicus DEM uses EGM2008, Australian survey data uses AHD with AUSGeoid2020.
 - Propagation models that need height above mean sea level receive H, recovered with the same grid.
+- `WGS84_ellipsoid` declares a height above the WGS 84 ellipsoid, and `ellipsoidal` a height above the ellipsoid of the declared CRS. Any other name is an orthometric datum, and the scenario names its geoid grid in `environment.geoid_grids` (decision 0007).
 
 ### Attitude
 
@@ -335,6 +338,7 @@ scenario:
 environment:
   dem: {path: data/dem.tif, vertical_datum: EGM2008, kind: DSM}
   buildings: {path: data/buildings.gpkg, height: above_ground, dem_rule: replace}
+  geoid_grids: {AHD: geoid/AUSGeoid2020_20180201.gtx, EGM2008: geoid/us_nga_egm08_25.tif}
   k_factor: 1.3333
 
 platforms:
