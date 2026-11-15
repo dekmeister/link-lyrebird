@@ -13,7 +13,7 @@ Requirements: 105; verified 105, failing 0, unverified 0.
 | CONV-12.7-05 | 0 | The freezing tool is a build-time tool, not a core dependency. Its licence must still permit distributing the bundle under Apache-2.0, and is checked in the licence inventory. | verified | 4 | 0 | 0 |
 | CONV-12.7-06 | 0 | An executable is built and smoke-tested in CI from the first stage onward. | verified | 8 | 0 | 0 |
 | CONV-15.1-01 | 0 | No GPL or AGPL code is imported by the core | verified | 10 | 0 | 0 |
-| CONV-15.1-05 | 0 | A licence inventory file is generated in the build and checked in continuous integration. | verified | 1 | 0 | 0 |
+| CONV-15.1-05 | 0 | A licence inventory file is generated in the build and checked in continuous integration. | verified | 8 | 0 | 0 |
 | CONV-3-01 | 1 | All internal values are SI in float64, and all logarithmic values name their reference. | verified | 15 | 0 | 0 |
 | CONV-3-02 | 1 | The one exception is power level, which is held in dBm to match common radio practice (decision 0004); linear power is in watts. | verified | 2 | 0 | 0 |
 | CONV-3-03 | 1 | Conversion happens only at the boundaries: config files, the viewer and exports. | verified | 1 | 0 | 0 |
@@ -162,7 +162,14 @@ Requirements: 105; verified 105, failing 0, unverified 0.
 
 ### CONV-15.1-05
 
+- passed: `tests/tools/test_licence_guard.py::test_installed_package_missing_from_the_lock_fails [linux]`
+- passed: `tests/tools/test_licence_guard.py::test_installed_version_that_differs_from_the_lock_fails [linux]`
 - passed: `tests/tools/test_licence_guard.py::test_inventory_is_written_and_deterministic [linux]`
+- passed: `tests/tools/test_licence_guard.py::test_lock_is_found_next_to_pyproject_by_default [linux]`
+- passed: `tests/tools/test_licence_guard.py::test_lock_matching_the_installed_set_passes [linux]`
+- passed: `tests/tools/test_licence_guard.py::test_lock_problems_appear_in_the_inventory [linux]`
+- passed: `tests/tools/test_licence_guard.py::test_no_lock_skips_the_check [linux]`
+- passed: `tests/tools/test_licence_guard.py::test_unreadable_lock_fails_and_names_the_file [linux]`
 
 ### CONV-3-01
 

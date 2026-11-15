@@ -17,10 +17,16 @@ Policy (CLAUDE.md hard rule 10; design doc section 15.1; decision 0002):
   only in the groups it names, for example a GPL build tool with an exception
   that permits distributing its output under any licence.
 - A dependency that is required but not installed is a failure, never a skip.
+- Lock file (ISSUE-006): every distribution the guard reports must be in
+  ``uv.lock`` (next to ``pyproject.toml`` unless ``--lock`` says otherwise) at
+  the installed version, so the inventory describes the locked set. A missing
+  lock file fails; ``--no-lock`` skips the check. Packages that the lock holds
+  only for other platforms (Windows or macOS markers) are not reported here
+  and are not checked.
 
 Usage::
 
-    python tools/licence_guard.py [--build] [--inventory PATH]
+    python tools/licence_guard.py [--build] [--inventory PATH] [--lock PATH | --no-lock]
 """
 
 from __future__ import annotations
@@ -30,7 +36,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import IntEnum
 from importlib import metadata
 from pathlib import Path
@@ -276,10 +282,59 @@ class Entry:
 class Report:
     entries: tuple[Entry, ...]
     missing: tuple[str, ...]
+    lock_problems: tuple[str, ...] = ()
 
     @property
     def failed(self) -> bool:
-        return bool(self.missing) or any(e.verdict == "fail" for e in self.entries)
+        return (
+            bool(self.missing)
+            or bool(self.lock_problems)
+            or any(e.verdict == "fail" for e in self.entries)
+        )
+
+
+class LockError(Exception):
+    """The lock file is missing or unreadable; the message names the file."""
+
+
+def load_lock(path: Path) -> dict[NormalizedName, str]:
+    """Return ``{normalised name: version}`` for the packages in a ``uv.lock``.
+
+    A package without a version (the project itself, whose version is dynamic)
+    is left out.
+    """
+    try:
+        with path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except FileNotFoundError as exc:
+        raise LockError(f"{path}: lock file not found; create it with 'uv lock'") from exc
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise LockError(f"{path}: cannot read lock file: {exc}") from exc
+    packages = data.get("package")
+    if not isinstance(packages, list):
+        raise LockError(f"{path}: not a uv lock file (no [[package]] entries)")
+    locked: dict[NormalizedName, str] = {}
+    for package in packages:
+        name, version = package.get("name"), package.get("version")
+        if isinstance(name, str) and isinstance(version, str):
+            locked[canonicalize_name(name)] = version
+    return locked
+
+
+def lock_problems(entries: Iterable[Entry], locked: dict[NormalizedName, str]) -> tuple[str, ...]:
+    """Describe every reported distribution that the lock does not hold at its version."""
+    problems: list[str] = []
+    for e in entries:
+        version = locked.get(canonicalize_name(e.name))
+        if version is None:
+            problems.append(
+                f"{e.group}: {e.name} {e.version} is installed but not in the lock file"
+            )
+        elif version != e.version:
+            problems.append(
+                f"{e.group}: {e.name} is {e.version} here but the lock file says {version}"
+            )
+    return tuple(sorted(problems))
 
 
 def _index_distributions(
@@ -400,6 +455,10 @@ def render_inventory(report: Report) -> str:
         lines.append("| | (no dependencies) | | | | | |")
     if report.missing:
         lines += ["", "## Not installed", ""] + [f"- {m}" for m in report.missing]
+    if report.lock_problems:
+        lines += ["", "## Differs from the lock file", ""] + [
+            f"- {m}" for m in report.lock_problems
+        ]
     return "\n".join(lines) + "\n"
 
 
@@ -410,12 +469,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--build", action="store_true", help=f"also check the '{BUILD_EXTRA}' extra"
     )
+    lock_group = parser.add_mutually_exclusive_group()
+    lock_group.add_argument(
+        "--lock", type=Path, help="uv.lock to check against (default: next to pyproject.toml)"
+    )
+    lock_group.add_argument("--no-lock", action="store_true", help="skip the lock file check")
     parser.add_argument("--path", action="append", help="look up distributions only here")
     parser.add_argument("--inventory", type=Path, help="write the Markdown inventory here")
     args = parser.parse_args(argv)
 
     project_name, groups = requirements_from_pyproject(args.pyproject, args.build)
     report = check(groups, args.path, load_overrides(args.overrides), exclude=[project_name])
+    if not args.no_lock:
+        lock_path = args.lock or args.pyproject.parent / "uv.lock"
+        try:
+            problems = lock_problems(report.entries, load_lock(lock_path))
+        except LockError as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        report = replace(report, lock_problems=problems)
 
     if args.inventory is not None:
         args.inventory.parent.mkdir(parents=True, exist_ok=True)
@@ -428,6 +500,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"{e.licence.text or '(none)'} — {e.note}"
             )
     for m in report.missing:
+        print(f"FAIL: {m}")
+    for m in report.lock_problems:
         print(f"FAIL: {m}")
     counted = ", ".join(f"{g}: {sum(e.group == g for e in report.entries)}" for g in sorted(groups))
     print(f"licence guard: {'FAILED' if report.failed else 'passed'} ({counted})")

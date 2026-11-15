@@ -15,7 +15,7 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-003 | Frozen-test firewall block is not proven to work | Open | Stage 0 CI exit criteria |
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
-| ISSUE-006 | No dependency lock file to check the licence inventory against | Open: `uv.lock` recommended, awaiting the owner's go-ahead | Stage 14 |
+| ISSUE-006 | No dependency lock file to check the licence inventory against | Closed 2026-11-15 (fix/lock-file, decision 0016) | None |
 | ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Closed 2026-11-15: licence confirmed, design doc accepted, project named link-lyrebird (decision 0015). The code rename is not done | None |
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Closed 2026-11-15 (docs/owner-review-2026-11-15) | None |
 | ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
@@ -141,6 +141,11 @@ before Stage 8 adds dependencies; commit `uv.lock`; teach
 lock; keep `pyproject.toml` lower bounds as they are. Waiting for the owner's
 go-ahead.
 
+Closed 2026-11-15 on branch `fix/lock-file` (decision 0016): `uv.lock` is
+committed, the licence guard checks the installed packages against it, and
+CI installs from it. uv's licence was confirmed as MIT OR Apache-2.0 from its
+PyPI metadata.
+
 ## ISSUE-007: Design doc still marked draft, with Apache-2.0 "proposed"
 
 Raised 2026-11-15, Stage 0.
@@ -210,6 +215,10 @@ Stage 5 reads only link-lyrebird's own CSV layouts. An FFD adapter is the next
 pattern work. It is not started because the format must not be written from
 memory (CLAUDE.md, "Implementing standards") and because the file raises
 three convention questions.
+
+Update 2026-11-15: the owner has no `.ffd` files on hand, so the first one has
+to be exported from HFSS. Nothing in the repository can stand in for it, and
+no file may be invented. The adapter waits for that export.
 
 Needed from the owner:
 

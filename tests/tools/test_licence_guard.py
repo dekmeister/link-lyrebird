@@ -62,6 +62,7 @@ def test_adding_gpl_package_to_pyproject_fails_the_cli(tmp_path: Path) -> None:
     make_dist(site, "gplpkg", expression="GPL-3.0-or-later")
     pyproject = tmp_path / "pyproject.toml"
     args = ["--pyproject", str(pyproject), "--path", str(site), "--overrides", str(tmp_path / "x")]
+    args.append("--no-lock")
 
     pyproject.write_text('[project]\nname = "demo"\ndependencies = ["okpkg"]\n', encoding="utf-8")
     assert lg.main(args) == 0
@@ -293,7 +294,7 @@ def test_inventory_is_written_and_deterministic(tmp_path: Path) -> None:
     )
     inventory = tmp_path / "out" / "licences.md"
     args = ["--pyproject", str(pyproject), "--path", str(site), "--inventory", str(inventory)]
-    args += ["--overrides", str(overrides)]
+    args += ["--overrides", str(overrides), "--no-lock"]
     assert lg.main(args) == 0
     first = inventory.read_text(encoding="utf-8")
     assert lg.main(args) == 0
@@ -318,3 +319,86 @@ def test_project_environment_passes(core_dependency: Callable[[str], Any]) -> No
     except lg.metadata.PackageNotFoundError:
         args = []
     assert lg.main(args) == 0
+
+
+def write_lock(path: Path, packages: dict[str, str | None]) -> Path:
+    """Write a minimal uv.lock; a package whose version is None has a dynamic version."""
+    blocks = ["version = 1", 'requires-python = "==3.12.*"']
+    for name, version in packages.items():
+        blocks.append(f'\n[[package]]\nname = "{name}"')
+        if version is not None:
+            blocks.append(f'version = "{version}"')
+    path.write_text("\n".join(blocks) + "\n", encoding="utf-8")
+    return path
+
+
+def lock_cli(tmp_path: Path, lock_args: Sequence[str]) -> int:
+    site = tmp_path / "site"
+    if not site.exists():
+        make_dist(site, "okpkg", version="2.3.1", expression="MIT")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[project]\nname = "demo"\ndependencies = ["okpkg"]\n', encoding="utf-8")
+    args = ["--pyproject", str(pyproject), "--path", str(site), "--overrides", str(tmp_path / "x")]
+    return lg.main([*args, *lock_args])
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_lock_matching_the_installed_set_passes(tmp_path: Path) -> None:
+    # Lock names are normalised (PEP 503): "OKPKG" and "okpkg" are one distribution.
+    # The project itself (dynamic version) and a package held only for another
+    # platform (installed nowhere here) do not matter.
+    lock = write_lock(tmp_path / "uv.lock", {"OKPKG": "2.3.1", "demo": None, "pywin32": "311"})
+    assert lock_cli(tmp_path, ["--lock", str(lock)]) == 0
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_lock_is_found_next_to_pyproject_by_default(tmp_path: Path) -> None:
+    assert lock_cli(tmp_path, []) == 1  # no uv.lock there: a missing lock fails
+    write_lock(tmp_path / "uv.lock", {"okpkg": "2.3.1"})
+    assert lock_cli(tmp_path, []) == 0
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_installed_version_that_differs_from_the_lock_fails(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    lock = write_lock(tmp_path / "uv.lock", {"okpkg": "2.3.0"})
+    assert lock_cli(tmp_path, ["--lock", str(lock)]) == 1
+    out = capsys.readouterr().out
+    assert "okpkg is 2.3.1 here but the lock file says 2.3.0" in out
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_installed_package_missing_from_the_lock_fails(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    lock = write_lock(tmp_path / "uv.lock", {"another": "1.0"})
+    assert lock_cli(tmp_path, ["--lock", str(lock)]) == 1
+    assert "okpkg 2.3.1 is installed but not in the lock file" in capsys.readouterr().out
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_unreadable_lock_fails_and_names_the_file(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    bad = tmp_path / "uv.lock"
+    bad.write_text("this is = not [valid", encoding="utf-8")
+    assert lock_cli(tmp_path, ["--lock", str(bad)]) == 1
+    assert str(bad) in capsys.readouterr().out
+    bad.write_text("version = 1\n", encoding="utf-8")  # valid TOML, but not a lock file
+    assert lock_cli(tmp_path, ["--lock", str(bad)]) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_no_lock_skips_the_check(tmp_path: Path) -> None:
+    assert lock_cli(tmp_path, ["--no-lock"]) == 0
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-05")
+def test_lock_problems_appear_in_the_inventory(tmp_path: Path) -> None:
+    lock = write_lock(tmp_path / "uv.lock", {"okpkg": "9.9"})
+    inventory = tmp_path / "inv.md"
+    assert lock_cli(tmp_path, ["--lock", str(lock), "--inventory", str(inventory)]) == 1
+    text = inventory.read_text(encoding="utf-8")
+    assert "## Differs from the lock file" in text and "the lock file says 9.9" in text
