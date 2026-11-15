@@ -1,0 +1,121 @@
+# Issues
+
+Open points found during development that need a decision, a check or later
+work. Each issue has an identifier that commits and decisions can cite. When
+an issue is settled, mark it closed with the date and where it was settled
+(a decision, a commit or a stage). Do not delete closed issues.
+
+Blocking questions that the plan already tracks stay in PLAN.md
+("Open questions that block specific stages"). This file holds the rest.
+
+| ID | Title | Status | Blocks |
+| --- | --- | --- | --- |
+| ISSUE-001 | LGPL and other weak-copyleft licences in the core | Open: owner decision | Any stage that adds an LGPL dependency |
+| ISSUE-002 | CI has never run; nothing tested on Windows | Open | The next merge after the GitHub repository exists |
+| ISSUE-003 | Frozen-test firewall block is not proven to work | Open | Stage 0 CI exit criteria |
+| ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Open: proposal | Each stage's traceability |
+| ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
+| ISSUE-006 | No dependency lock file to check the licence inventory against | Open: deferred | Stage 14 |
+| ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Open: owner decision | None |
+| ISSUE-008 | Architecture diagram lost when the design doc was exported | Open | None |
+| ISSUE-009 | Verification matrix sorts IDs as text | Open: minor | None |
+
+## ISSUE-001: LGPL and other weak-copyleft licences in the core
+
+Raised 2026-11-15, Stage 0.
+
+The design doc forbids GPL and AGPL in the core but says nothing about LGPL,
+MPL, EPL or CDDL. The licence guard currently passes them with a warning
+(decision 0002, proposed). In a frozen bundle, LGPL comes with obligations:
+the user must be able to replace the library, and its notices must be shipped.
+
+Decision needed: keep it as a warning, or make weak copyleft fail in the core
+unless a reviewed override allows it. Changing it means editing `_verdict` in
+`tools/licence_guard.py` and its tests, and accepting or revising decision 0002.
+
+## ISSUE-002: CI has never run; nothing tested on Windows
+
+Raised 2026-11-15, Stage 0. See decision 0003.
+
+Stages are merged on local Linux checks until the GitHub repository exists.
+`.github/workflows/ci.yml` has never run. Windows is the delivery target, and
+the Windows frozen job, path handling and the PowerShell firewall step are all
+untested. The first CI run must pass on both platforms before any further
+merge.
+
+## ISSUE-003: Frozen-test firewall block is not proven to work
+
+Raised 2026-11-15, Stage 0.
+
+On Windows, CI blocks outbound traffic for the copied `rflink.exe` with a
+firewall rule that names its exact path. Nothing checks that the rule
+actually blocks traffic, so a wrong path would leave the executable online
+without any test failing. The Stage 0 executable makes no network calls, so
+this does not matter yet. It will matter from Stage 12, when the server runs
+from the executable.
+
+Proposal: add a frozen-only diagnostic command, or a test build of the
+executable, that attempts a connection to a TEST-NET address, and assert that
+it fails. Alternatively, check from PowerShell that the rule's program path
+matches the copied executable.
+
+## ISSUE-004: Requirement IDs depend on bullet order in the design doc
+
+Raised 2026-11-15, while recording decision 0004.
+
+IDs such as `CONV-12.7-06` mean "the sixth statement in section 12.7". If a
+bullet is inserted above an existing one, every later ID silently refers to a
+different statement. The registry (`docs/requirements.toml`) stores the
+statement text, but nothing compares that text with the design doc.
+
+Proposal: a unit test that checks each registered statement still appears
+verbatim in `docs/conventions-architecture.md`, under the section its ID
+names. Until then, edit the design doc by extending existing bullets or
+appending new ones at the end of a section.
+
+## ISSUE-005: `build_exe.py --online` is documented but not implemented
+
+Raised 2026-11-15, Stage 0.
+
+CLAUDE.md lists `python tools/build_exe.py --online`. The online viewer
+bundle belongs to Stage 12, so the option does not exist yet, and passing it
+gives an argparse error. Implement it in Stage 12 together with the
+`RFLINK_ONLINE_SERVICES` build option.
+
+## ISSUE-006: No dependency lock file to check the licence inventory against
+
+Raised 2026-11-15, Stage 0.
+
+The licence guard reads whatever is installed, and `pyproject.toml` holds
+only lower bounds. Stage 14 requires the licence inventory to match a lock
+file. Choose a lock mechanism (for example `uv lock` or `pip-compile`; check
+the tool's licence first) before dependencies multiply, ideally in Stage 2
+when PROJ and GDAL arrive.
+
+## ISSUE-007: Design doc still marked draft, with Apache-2.0 "proposed"
+
+Raised 2026-11-15, Stage 0.
+
+`docs/conventions-architecture.md` says "Status: draft for review" and lists
+the licence as "Apache-2.0 (proposed)". The repository already ships an
+Apache-2.0 `LICENSE`. Decide whether the doc should now be marked accepted
+and the licence confirmed. Section 16 also still lists open questions,
+including the project name and repository home.
+
+## ISSUE-008: Architecture diagram lost when the design doc was exported
+
+Raised 2026-11-15, Stage 0.
+
+Section 8 of the design doc contains the placeholder
+"[embedded content: architecture · inputs, core pipeline, run folder, viewer]"
+where the original document had a diagram. Re-create the diagram in the
+repository (for example as a Mermaid block or an SVG), or drop the
+placeholder.
+
+## ISSUE-009: Verification matrix sorts IDs as text
+
+Raised 2026-11-15, Stage 0.
+
+Within a stage, `docs/verification-status.md` orders rows by string, so
+`CONV-12.7-02` sorts before `CONV-2-07`. This is cosmetic. Fix it by sorting
+on the numeric parts of the section.

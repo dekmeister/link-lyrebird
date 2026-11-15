@@ -75,8 +75,9 @@ These come from the design doc. Breaking one is a defect even if tests pass.
    numeric interpolation of results in the server or the front end.
 2. **Units in names.** Internal values are SI float64. Every variable, field
    and column holding a physical quantity ends in its unit suffix
-   (`_m`, `_s`, `_hz`, `_rad`, `_dbw`, `_dbi`, `_db`, `_k`). Convert only at
-   boundaries (config, exports, UI).
+   (`_m`, `_s`, `_hz`, `_rad`, `_w`, `_dbm`, `_dbi`, `_db`, `_k`). Power
+   levels are dBm, not dBW (decision 0004). Convert only at boundaries
+   (config, exports, UI).
 3. **Losses are positive dB; gains are signed.** Sum powers in linear watts.
    Never average dB values.
 4. **Frames.** Compute geometry in WGS 84 ECEF. Heights are ellipsoidal
@@ -166,7 +167,8 @@ These rules override the global "never commit" preference for this repository.
   `stage-N` branch cut from an up-to-date `main`. Only one stage branch is
   open at a time; the exception is the viewer (Stage 13), which may be
   pulled forward after Stage 6. Fixes to earlier stages go on a small
-  `fix/<topic>` branch off `main`; afterwards, rebase the open stage branch
+  `fix/<topic>` branch off `main` (`docs/<topic>` for documentation and
+  decision changes); afterwards, rebase the open stage branch
   onto `main` (or merge `main` into it if the branch has been shared).
 - **Commits.** Claude commits on the stage or fix branch whenever it is
   satisfied with a coherent step: lint, types and the fast loop pass, and the

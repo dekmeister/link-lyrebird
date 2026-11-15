@@ -212,7 +212,8 @@ and 13:
 
 **Build**
 - Unit parsing at the boundary (`"1.35 GHz"` to hertz as float64).
-- dB helpers: dBW, dBm, linear conversion, linear-domain summation.
+- dB helpers: dBm (internal power level), dBW at the boundaries, linear
+  conversion, linear-domain summation.
 - Scenario schema and loader (YAML), schema version, relative path resolution.
 - Error types for load failures.
 
@@ -347,7 +348,9 @@ alteration.
 
 **Exit criteria (automated)**
 - `unit`: free-space loss at 1000 MHz and 100 km is 132.45 dB (0.01 dB).
-- `unit`: thermal noise for 290 K and 1 MHz is -143.98 dBW (0.01 dB).
+- `unit`: thermal noise for 290 K and 1 MHz is -113.98 dBm (0.01 dB).
+  Derivation: k T B = 1.380649e-23 J/K x 290 K x 1e6 Hz = 4.0039e-15 W;
+  10 log10(4.0039e-15 W / 1e-3 W) = -113.975 dBm (that is, -143.975 dBW).
 - `unit`: three complete hand-worked link budgets, each with the derivation
   stored beside the test, match to 0.01 dB in every term.
 - `construct`: an aircraft on a circular orbit around a ground station, both
@@ -602,7 +605,7 @@ Depends on the chosen visual direction from the design exploration.
 | --- | --- |
 | First real log formats and what they report | Stage 4 (beyond the generic CSV adapter) |
 | Fast-timeline rate and default gap limit | Stage 4 |
-| Internal power reference: dBW or dBm | Stage 1 |
+| ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method | Stage 5 |
 | P.528 binding approach | Stage 7 |
 | Confirm the composite airborne-over-terrain method | Stage 8 |
