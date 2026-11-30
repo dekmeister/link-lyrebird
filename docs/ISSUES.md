@@ -20,7 +20,7 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Closed 2026-11-15 (docs/owner-review-2026-11-15) | None |
 | ISSUE-009 | Verification matrix sorts IDs as text | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: deferred beyond v1 (owner, 2026-11-15) | Users of those datums |
-| ISSUE-011 | HFSS FFD pattern adapter and complex-field patterns | Open: needs a sample file and owner rulings | Antenna work for real HFSS patterns |
+| ISSUE-011 | HFSS FFD pattern adapter and complex-field patterns | Open: reader built (decision 0020); adapter needs a dipole export, an installed-antenna export and owner rulings | Antenna work for real HFSS patterns |
 | ISSUE-012 | Heights given to P.528 in the composite: chosen "for now", unvalidated | Open: fitted surface chosen 2026-11-30 (owner, decision 0019) pending measured data | Revisit at Stage 11 |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
@@ -259,6 +259,41 @@ convention change, so the implementer proposes and does not decide):
   the frequency tags of design doc 5.1.
 
 Also add the `frozen` test for the new file format (CLAUDE.md, testing rules).
+
+Update 2026-11-30: a reader exists (decision 0020, accepted by the owner;
+merged from branch `stage-5-ffd`). `link_lyrebird.ingest.hfss_ffd.read_ffd` turns an `.ffd` file
+into a validated `FfdFile`: theta and phi axes as stored, frequencies (or
+`None` when the file has none), and complex `r_e_theta_v`, `r_e_phi_v` per
+frequency. It is tested on hand-written synthetic files and on four public
+HFSS exports from ansys/pyaedt (MIT; docs/reference-data.md). It does not
+convert to gain, map frames, interpolate or reach a scenario.
+
+What the samples settled:
+- Loop order: phi fastest. Two physical identities hold to round-off; the
+  Ansys help page's wording says the opposite (decision 0020, item 2).
+- Column pairing.
+- The header layout, including a file with no frequency lines.
+
+What they did not settle:
+- Which pair is E_theta (only to within a 90 deg rotation or a conjugation).
+- The field unit and peak convention, inferred as volts and peak.
+- The angle unit.
+- Absolute power normalisation.
+
+The owner ruled (2026-11-30):
+- Field arrays are named in volts and peak, recorded as inferred.
+- A file with no frequency lines is read with an unknown frequency.
+- The `frozen` test waits for the adapter or a `lyrebird pattern` extension.
+
+Still needed before the adapter:
+1. A dipole export with its HFSS project settings, to fix the column identity,
+   the unit and the normalisation.
+2. An export of a real installed antenna.
+3. The HFSS version and export settings: sphere, frequencies, coordinate
+   system, phase centre.
+4. The owner's rulings on the five questions above. Decision 0020 lists
+   options for each.
+5. The `frozen` test, with the adapter.
 
 ## ISSUE-012: Heights given to P.528 in the composite: chosen "for now", unvalidated
 

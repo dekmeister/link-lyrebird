@@ -190,7 +190,7 @@ Every antenna is a phase-centre position, a mounting rotation, a gain pattern on
 | Two principal cuts (MSI/Planet and similar) | Reconstructed to 3D by a named method; flagged as an approximation, least accurate away from the principal planes |
 | Parametric | Isotropic, ideal dipole, ITU-R F.1336 (omni and sector), ITU-R F.699 (dish) |
 
-- Pattern files are read in link-lyrebird's own CSV layouts, `grid-3d` and `two-cut`, which state every angle convention; adapters for vendor formats follow when their specifications and sample files are available. Two cuts are reconstructed by the method `lyrebird-two-cut-blend-1`, pending the owner's choice of method (decision 0012).
+- Pattern files are read in link-lyrebird's own CSV layouts, `grid-3d` and `two-cut`, which state every angle convention; adapters for vendor formats follow when their specifications and sample files are available. Two cuts are reconstructed by the method `lyrebird-two-cut-blend-1`, pending the owner's choice of method (decision 0012). An HFSS `.ffd` reader exists (decision 0020); it is not yet a pattern source.
 
 ### Polarisation
 
