@@ -1,7 +1,9 @@
 # 0020: HFSS far-field (.ffd) reader: format sources and parsing choices
 
-- Status: proposed (awaiting owner review). Items marked "owner" were ruled
-  by the owner on 2026-11-30; the rest are implementation choices.
+- Status: accepted (owner, 2026-11-30). Items marked "owner" were ruled
+  directly; the owner accepted the rest, including the strict-validation
+  choices in item 7, after review. The ISSUE-011 options listed below remain
+  undecided.
 - Date: 2026-11-30
 - Stage: 5 follow-up (ISSUE-011), branch `stage-5-ffd`
 - Related: decision 0012 (pattern formats, still proposed), ISSUE-011
@@ -25,7 +27,7 @@ far each reaches:
 | PyAEDT reader, `__init_ffd` in `src/ansys/aedt/core/visualization/advanced/farfield_visualization.py`, ansys/pyaedt commit 506de9bd1144937b0287073b432d6377ed2119ba (MIT) | Column order: `complex(col0, col1)` is rETheta, `complex(col2, col3)` is rEPhi. Axes are `linspace(start, stop, count)` in degrees (`deg2rad` elsewhere in the file). `combine_farfield` reshapes to (n_theta, n_phi) and computes gain as `2*pi*|rE|^2 / (P*377)`. This is Ansys's implementation, not a specification. Only its behaviour is followed; no code is reused. |
 | Four PyAEDT sample files (docs/reference-data.md) | Header layout and row counts; loop order and column pairing via two physical identities (below). |
 
-## Decision (proposed)
+## Decision
 
 1. **Layout read.** Line 1 is theta `start stop count`, line 2 is phi. Then
    either `Frequencies N` followed by N blocks, each `Frequency <Hz>` and
@@ -152,6 +154,6 @@ Not verified:
   (reference, PyAEDT samples).
 - `docs/reference-data.md` lists the four samples.
 - ISSUE-011 is updated and stays open.
-- Design doc: no change made. Proposed to the owner: append to the 5.3
-  "Pattern sources" bullet "An HFSS `.ffd` reader exists (decision 0020); it
-  is not yet a pattern source." Make that change only if accepted.
+- Design doc 5.3 "Pattern sources" bullet gains: "An HFSS `.ffd` reader
+  exists (decision 0020); it is not yet a pattern source." PLAN.md's Stage 5
+  row notes the reader (both accepted by the owner, 2026-11-30).

@@ -260,8 +260,8 @@ convention change, so the implementer proposes and does not decide):
 
 Also add the `frozen` test for the new file format (CLAUDE.md, testing rules).
 
-Update 2026-11-30: a reader exists (decision 0020, proposed; branch
-`stage-5-ffd`). `link_lyrebird.ingest.hfss_ffd.read_ffd` turns an `.ffd` file
+Update 2026-11-30: a reader exists (decision 0020, accepted by the owner;
+merged from branch `stage-5-ffd`). `link_lyrebird.ingest.hfss_ffd.read_ffd` turns an `.ffd` file
 into a validated `FfdFile`: theta and phi axes as stored, frequencies (or
 `None` when the file has none), and complex `r_e_theta_v`, `r_e_phi_v` per
 frequency. It is tested on hand-written synthetic files and on four public
