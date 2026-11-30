@@ -46,6 +46,16 @@ class Ellipsoid:
         """Second eccentricity squared e'^2 = e^2 / (1 - e^2)."""
         return self.e2 / (1.0 - self.e2)
 
+    @property
+    def mean_radius_m(self) -> float:
+        """Mean radius R1 = (2a + b) / 3, metres.
+
+        The "true radius" that the effective Earth radius k R1 is built on for
+        line of sight, Fresnel clearance and diffraction (design doc 7.3;
+        decision 0019). For WGS 84, R1 = 6 371 008.771 m.
+        """
+        return (2.0 * self.a_m + self.b_m) / 3.0
+
     def prime_vertical_radius_m(self, lat_rad: float) -> float:
         """Prime-vertical radius of curvature N = a / sqrt(1 - e^2 sin^2 lat), metres."""
         s = math.sin(lat_rad)
