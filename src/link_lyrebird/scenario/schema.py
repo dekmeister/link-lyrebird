@@ -491,6 +491,58 @@ class ModelSelection(_Model):
         Conductivity_s_per_m | None, Field(alias="ground_conductivity")
     ] = None
     """Effective conductivity of the ground, S/m (ITU-R P.526 eq. 11a; decision 0019)."""
+    location_percent: float | None = None
+    """ITM location variability, percent (NTIA ITM v1.4 README: 0 < location < 100)."""
+    situation_percent: float | None = None
+    """ITM situation variability, percent (NTIA ITM v1.4 README: 0 < situation < 100)."""
+    climate: (
+        Literal[
+            "equatorial",
+            "continental_subtropical",
+            "maritime_subtropical",
+            "desert",
+            "continental_temperate",
+            "maritime_temperate_over_land",
+            "maritime_temperate_over_sea",
+        ]
+        | None
+    ) = None
+    """ITM radio climate (NTIA ITM v1.4 README, ``climate`` 1 to 7)."""
+    surface_refractivity_n_units: Annotated[float | None, Field(alias="surface_refractivity")] = (
+        None
+    )
+    """ITM N_0: minimum monthly mean surface refractivity reduced to sea level, N-units
+    (dimensionless; NTIA ITM v1.4 README: 250 <= N_0 <= 400)."""
+    variability_mode: Literal["single_message", "accidental", "mobile", "broadcast"] | None = None
+    """ITM mode of variability, the units digit of ``mdvar`` (NTIA ITM v1.4 README)."""
+    eliminate_location_variability: bool | None = None
+    """ITM ``mdvar`` + 10: location variability eliminated (NTIA ITM v1.4 README)."""
+    eliminate_situation_variability: bool | None = None
+    """ITM ``mdvar`` + 20: direct situation variability eliminated (NTIA ITM v1.4 README)."""
+    reflecting_surface_height_m: Annotated[
+        Length_m | None, Field(alias="reflecting_surface_height")
+    ] = None
+    """Two-ray: height of the flat reflecting surface above mean sea level of ``msl_datum``
+    (decision 0021)."""
+
+    @field_validator("location_percent", "situation_percent")
+    @classmethod
+    def _variability_percent_range(cls, value: float | None, info: ValidationInfo) -> float | None:
+        if value is not None and not 0.0 < value < 100.0:
+            raise ValueError(
+                f"{info.field_name} must be between 0 and 100 (exclusive), got {value}"
+            )
+        return value
+
+    @field_validator("surface_refractivity_n_units")
+    @classmethod
+    def _refractivity_range(cls, value: float | None) -> float | None:
+        # NTIA ITM v1.4 README, N_0 limits; ValidateInputs.cpp returns ERROR__REFRACTIVITY outside.
+        if value is not None and not 250.0 <= value <= 400.0:
+            raise ValueError(
+                f"surface_refractivity must be between 250 and 400 N-units, got {value}"
+            )
+        return value
 
     @field_validator("ground_permittivity")
     @classmethod

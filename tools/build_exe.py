@@ -21,17 +21,17 @@ def main() -> int:
     from PyInstaller.__main__ import run  # type: ignore[import-untyped]  # build-time only
 
     build = REPO_ROOT / "build" / "pyinstaller"
-    native = (
-        REPO_ROOT
-        / "src"
-        / "link_lyrebird"
-        / "propagation"
-        / "_native"
-        / ("p528.dll" if sys.platform == "win32" else "libp528.so")
-    )
-    if not native.is_file():
-        print(f"{native} is missing: run python tools/build_p528.py first", file=sys.stderr)
-        return 1
+    native_dir = REPO_ROOT / "src" / "link_lyrebird" / "propagation" / "_native"
+    win = sys.platform == "win32"
+    destination = f"{os.pathsep}link_lyrebird/propagation/_native"
+    natives = [
+        (native_dir / ("p528.dll" if win else "libp528.so"), "tools/build_p528.py"),
+        (native_dir / ("itm.dll" if win else "libitm.so"), "tools/build_itm.py"),
+    ]
+    for native, script in natives:
+        if not native.is_file():
+            print(f"{native} is missing: run python {script} first", file=sys.stderr)
+            return 1
     run(
         [
             "--onedir",
@@ -57,10 +57,9 @@ def main() -> int:
             "rasterio",
             "--collect-all",
             "pyogrio",
-            # The P.528 reference implementation (decision 0014), at the place
-            # link_lyrebird.resources.native_library looks for it.
-            "--add-binary",
-            f"{native}{os.pathsep}link_lyrebird/propagation/_native",
+            # The P.528 and ITM reference implementations (decisions 0014, 0021), at
+            # the place link_lyrebird.resources.native_library looks for them.
+            *(arg for native, _ in natives for arg in ("--add-binary", f"{native}{destination}")),
             str(REPO_ROOT / "src" / "link_lyrebird" / "__main__.py"),
         ]
     )

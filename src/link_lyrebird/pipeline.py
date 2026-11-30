@@ -61,8 +61,9 @@ from link_lyrebird.ingest import IngestError, Trajectory, ingest_trajectory, sce
 from link_lyrebird.ingest.dem import TerrainError
 from link_lyrebird.ingest.patterns import load_pattern
 from link_lyrebird.linkbudget import NoiseModel, Radios, margin_db, received_power_dbm, snr_db
-from link_lyrebird.propagation import p525
+from link_lyrebird.propagation import itm, p525
 from link_lyrebird.propagation.model import (
+    Default,
     OutOfEnvelopeError,
     PathInputs,
     PropagationModel,
@@ -71,6 +72,7 @@ from link_lyrebird.propagation.model import (
 from link_lyrebird.propagation.registry import PlannedModel, get_model
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 from link_lyrebird.scenario import Scenario
+from link_lyrebird.scenario.loader import SELECTION_KEYS
 from link_lyrebird.scenario.schema import Antenna, Link, ModelSelection, Platform
 from link_lyrebird.terrain import Terrain, open_terrain
 from link_lyrebird.timeline import resample_attitudes, resample_positions
@@ -625,6 +627,19 @@ def slow_terms(
     def heights(selected: Selected) -> tuple[FloatArray, FloatArray]:
         if selected.model.height_reference == "ellipsoidal":
             return np.asarray(tx_h), np.asarray(rx_h)
+        if selected.model.height_reference == "above_ground":
+            # Above the profile's height at each end (DEM with buildings merged,
+            # both ellipsoidal): ITM's structural heights (decision 0021). NaN
+            # where an end has no terrain.
+            equal = bool(getattr(selected.model, "equal_spacing", False))
+            ends = np.array(
+                [
+                    (raw_profile(j, equal).height_m[0], raw_profile(j, equal).height_m[-1])
+                    for j in range(idx.size)
+                ],
+                dtype=np.float64,
+            ).reshape(-1, 2)
+            return np.asarray(tx_h) - ends[:, 0], np.asarray(rx_h) - ends[:, 1]
         datum = selected.selection.msl_datum
         assert datum is not None  # the loader requires it for MSL models
         grid = GeoidGrid(geoid_grids[datum], datum)
@@ -636,28 +651,35 @@ def slow_terms(
         except DatumError as exc:
             raise RunError(f"link {link.id!r}: {selected.model.id}: {exc}") from exc
 
-    profiles: dict[int, Profile] = {}
+    profiles: dict[tuple[int, bool], Profile] = {}
 
-    def raw_profile(j: int) -> Profile:
-        if j not in profiles:
+    def raw_profile(j: int, equal_spacing: bool = False) -> Profile:
+        key = (j, equal_spacing)
+        if key not in profiles:
             assert terrain is not None  # the loader requires a DEM for profile models
             try:
-                profiles[j] = terrain.profile(
-                    float(tx_lat[j]), float(tx_lon[j]), float(rx_lat[j]), float(rx_lon[j])
+                profiles[key] = terrain.profile(
+                    float(tx_lat[j]),
+                    float(tx_lon[j]),
+                    float(rx_lat[j]),
+                    float(rx_lon[j]),
+                    equal_spacing=equal_spacing,
                 )
             except TerrainError as exc:
                 raise RunError(f"link {link.id!r}, t = {analysis_t_s[idx[j]]} s: {exc}") from exc
-        return profiles[j]
+        return profiles[key]
 
     def model_profile(selected: Selected, j: int) -> Profile | None:
         model = selected.model
         if not model.needs_profile:
             return None
-        profile = raw_profile(j)
+        profile = raw_profile(j, bool(getattr(model, "equal_spacing", False)))
         if not model.handles_curvature:
             assert terrain is not None
             profile = replace(profile, height_m=profile.curved(terrain.effective_radius_m))
-        if model.height_reference == "msl" and profile.complete:
+        # The geoid goes with every model that names an msl_datum: P.528 and P.526 take
+        # heights above sea level; ITM takes its profile above sea level (decision 0021).
+        if selected.selection.msl_datum is not None and profile.complete:
             datum = selected.selection.msl_datum
             assert datum is not None
             try:
@@ -667,17 +689,39 @@ def slow_terms(
         return profile
 
     def path_inputs(selected: Selected, j: int, h_tx: FloatArray, h_rx: FloatArray) -> PathInputs:
+        def value(key: str) -> object:
+            return setting(selected, key)[0]
+
+        def number(key: str) -> float | None:
+            v = value(key)
+            return None if v is None else float(v)  # type: ignore[arg-type]
+
+        def text(key: str) -> str | None:
+            v = value(key)
+            return None if v is None else str(v)
+
+        def flag(key: str) -> bool | None:
+            v = value(key)
+            return None if v is None else bool(v)
+
         return PathInputs(
             frequency_hz=link.frequency_hz,
             range_m=float(range_m[j]),
             distance_m=float(distance[j]),
             heights_m=(float(h_tx[j]), float(h_rx[j])),
             time_percent=_time_percent(selected),
-            polarisation=selected.selection.polarisation,
-            ground_permittivity=selected.selection.ground_permittivity,
-            ground_conductivity_s_per_m=selected.selection.ground_conductivity_s_per_m,
+            polarisation=text("polarisation"),
+            ground_permittivity=number("ground_permittivity"),
+            ground_conductivity_s_per_m=number("ground_conductivity"),
             profile=model_profile(selected, j),
             effective_radius_m=None if terrain is None else terrain.effective_radius_m,
+            location_percent=number("location_percent"),
+            situation_percent=number("situation_percent"),
+            climate=text("climate"),
+            surface_refractivity_n_units=number("surface_refractivity"),
+            variability_mode=text("variability_mode"),
+            eliminate_location_variability=flag("eliminate_location_variability"),
+            eliminate_situation_variability=flag("eliminate_situation_variability"),
         )
 
     # An additive model may set the heights the primary model is given (decision 0019: P.526
@@ -908,6 +952,23 @@ def terrain_step_limit(
 
 DEFAULT_TIME_PERCENT = 50.0
 """Design doc 6.3: "A run uses one stated percentage per link (median by default)"."""
+
+
+def setting(selected: Selected, key: str) -> tuple[object, str | None]:
+    """A selection key's value and, if the model's default was used, that default's source.
+
+    The scenario's value when given; else the model's declared default
+    (decision 0021); else None. Keys the model does not accept are None.
+    """
+    if key not in selected.model.parameters.accepted:
+        return None, None
+    given = getattr(selected.selection, SELECTION_KEYS[key])
+    if given is not None:
+        return given, None
+    defaults: dict[str, Default] = getattr(selected.model, "defaults", {})
+    if key in defaults:
+        return defaults[key].value, defaults[key].source
+    return None, None
 
 
 def _time_percent(selected: Selected) -> float | None:
@@ -1175,6 +1236,7 @@ def _model_flag_texts(flags: set[str]) -> dict[str, str]:
         "knife-edge assumption of P.526-16 section 4.1 (decision 0017)",
         "terrain_not_applied_troposcatter": "the path is obstructed but P.528 is in "
         "troposcatter mode, so no terrain excess was added (decision 0019)",
+        **itm.FLAG_TEXTS,
     }
     out: dict[str, str] = {}
     for flag in flags:
@@ -1241,6 +1303,21 @@ def _pattern_info(pattern: GainPattern) -> dict[str, object]:
     }
 
 
+def _defaulted_keys(selected: Selected) -> dict[str, object]:
+    """For a model that declares defaults (decision 0021): every such key's value, and the
+    source of each default used. Empty for other models, so their records are unchanged."""
+    defaults: dict[str, Default] = getattr(selected.model, "defaults", {})
+    if not defaults:
+        return {}
+    out: dict[str, object] = {
+        key: setting(selected, key)[0] for key in sorted(defaults) if key != "polarisation"
+    }
+    out["defaults_used"] = {
+        key: source for key in sorted(defaults) if (source := setting(selected, key)[1]) is not None
+    }
+    return out
+
+
 def _selection_record(selected: Selected) -> dict[str, object]:
     model, selection = selected.model, selected.selection
     takes_percent = "time_percent" in model.parameters.accepted
@@ -1254,8 +1331,9 @@ def _selection_record(selected: Selected) -> dict[str, object]:
         else "scenario"
         if selection.time_percent is not None
         else "default: the median (design doc 6.3)",
-        "polarisation": selection.polarisation,
+        "polarisation": setting(selected, "polarisation")[0],
         "msl_datum": selection.msl_datum,
+        **_defaulted_keys(selected),
         "height_reference": model.height_reference,
         "envelope_source": model.envelope.source,
         "rate": "slow: once per analysis step at its centre, applied as the excess over "

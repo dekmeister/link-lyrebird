@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Literal
 
+from link_lyrebird.propagation.itm import Itm
 from link_lyrebird.propagation.model import (
     Envelope,
     ModelResult,
@@ -60,10 +61,10 @@ class PlannedModel:
         raise NotImplementedError(f"{self.id} is implemented in Stage {self.stage}")
 
 
-# Planned models: none at present. Stage 9 adds ITM and two-ray.
+# Planned models: none at present.
 _PLANNED: tuple[PlannedModel, ...] = ()
 
-_BUILT_IN: tuple[PropagationModel, ...] = (P525(), P528(), P526Obstacles(), *_PLANNED)
+_BUILT_IN: tuple[PropagationModel, ...] = (P525(), P528(), P526Obstacles(), Itm(), *_PLANNED)
 _MODELS: dict[str, PropagationModel] = {m.id: m for m in _BUILT_IN}
 
 

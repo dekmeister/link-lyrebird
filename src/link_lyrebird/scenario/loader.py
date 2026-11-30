@@ -243,19 +243,27 @@ def _consistency_issues(doc: ScenarioDocument, yaml_doc: YamlDocument) -> Iterab
 
 
 # Model-selection keys as written in the scenario -> the ModelSelection field holding them.
-_SELECTION_KEYS = {
+SELECTION_KEYS = {
     "time_percent": "time_percent",
     "polarisation": "polarisation",
     "msl_datum": "msl_datum",
     "ground_permittivity": "ground_permittivity",
     "ground_conductivity": "ground_conductivity_s_per_m",
+    "location_percent": "location_percent",
+    "situation_percent": "situation_percent",
+    "climate": "climate",
+    "surface_refractivity": "surface_refractivity_n_units",
+    "variability_mode": "variability_mode",
+    "eliminate_location_variability": "eliminate_location_variability",
+    "eliminate_situation_variability": "eliminate_situation_variability",
+    "reflecting_surface_height": "reflecting_surface_height_m",
 }
 
 
 def _given(selection: ModelSelection) -> frozenset[str]:
     """The keys of a model selection that were given, besides ``model``."""
     return frozenset(
-        key for key, field in _SELECTION_KEYS.items() if getattr(selection, field) is not None
+        key for key, field in SELECTION_KEYS.items() if getattr(selection, field) is not None
     )
 
 

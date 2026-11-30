@@ -30,13 +30,20 @@ class Terrain:
         return effective_radius_m(self.k_factor)
 
     def profile(
-        self, lat1_rad: float, lon1_rad: float, lat2_rad: float, lon2_rad: float
+        self,
+        lat1_rad: float,
+        lon1_rad: float,
+        lat2_rad: float,
+        lon2_rad: float,
+        *,
+        equal_spacing: bool = False,
     ) -> Profile:
         """Raw profile from point 1 (transmit) to point 2, at the DEM's native spacing.
 
         The spacing is taken at the mean latitude of the two ends; the points
         where the path crosses the DEM's lines of pixel centres are added
-        (decision 0019).
+        (decision 0019), unless ``equal_spacing`` asks for equally spaced points
+        only (ITM's PFL format has one spacing; decision 0021).
         Raises TerrainError if a geoid grid or a CRS transformation fails.
         """
         spacing = self.dem.spacing_m(0.5 * (lat1_rad + lat2_rad))
@@ -49,7 +56,7 @@ class Terrain:
             self.dem.ellipsoidal_height_m,
             spacing,
             merge,
-            self.dem.grid_crossings,
+            None if equal_spacing else self.dem.grid_crossings,
         )
 
     def describe(self) -> dict[str, object]:

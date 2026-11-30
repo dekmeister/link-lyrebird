@@ -17,12 +17,12 @@ class ResourceError(FileNotFoundError):
     """A bundled file is missing; the message says how to build or obtain it."""
 
 
-def native_library(name: str) -> Path:
-    """Path of a native library built into ``link_lyrebird/propagation/_native``."""
+def native_library(name: str, build: str = "python tools/build_p528.py (decision 0014)") -> Path:
+    """Path of a native library built into ``link_lyrebird/propagation/_native``.
+
+    ``build`` says how to build it, for the error message.
+    """
     path = _PACKAGE / "propagation" / "_native" / name
     if not path.is_file():
-        raise ResourceError(
-            f"native library {name} not found at {path}; build it with "
-            "python tools/build_p528.py (decision 0014)"
-        )
+        raise ResourceError(f"native library {name} not found at {path}; build it with {build}")
     return path
