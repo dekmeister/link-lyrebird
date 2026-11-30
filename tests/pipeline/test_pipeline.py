@@ -272,6 +272,9 @@ def manual_terms(p_dbm: list[float]) -> FastTerms:
         free_space_loss_db=zeros,
         basic_loss_db=zeros,
         rx_power_dbm=np.asarray(p_dbm, dtype=np.float64),
+        ground_reflection_loss_db=zeros + np.nan,  # no two-ray model (decision 0021)
+        tx_reflection_gain_dbi=zeros + np.nan,
+        rx_reflection_gain_dbi=zeros + np.nan,
         reasons={"missing_rx_position": np.isnan(np.asarray(p_dbm))},
     )
 

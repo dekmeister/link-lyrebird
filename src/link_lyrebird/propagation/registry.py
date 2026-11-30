@@ -23,6 +23,7 @@ from link_lyrebird.propagation.model import (
 from link_lyrebird.propagation.p525 import P525
 from link_lyrebird.propagation.p526 import P526Obstacles
 from link_lyrebird.propagation.p528 import P528
+from link_lyrebird.propagation.two_ray import TwoRay
 
 
 class PlannedModel:
@@ -64,7 +65,14 @@ class PlannedModel:
 # Planned models: none at present.
 _PLANNED: tuple[PlannedModel, ...] = ()
 
-_BUILT_IN: tuple[PropagationModel, ...] = (P525(), P528(), P526Obstacles(), Itm(), *_PLANNED)
+_BUILT_IN: tuple[PropagationModel, ...] = (
+    P525(),
+    P528(),
+    P526Obstacles(),
+    Itm(),
+    TwoRay(),
+    *_PLANNED,
+)
 _MODELS: dict[str, PropagationModel] = {m.id: m for m in _BUILT_IN}
 
 

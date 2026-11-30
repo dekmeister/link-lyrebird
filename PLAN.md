@@ -22,7 +22,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). Run-folder and link-budget details accepted in [0013](docs/decisions/0013-run-folder-and-link-budget.md) |
 | 7 | Propagation plugin framework and P.528 | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
 | 8 | Terrain, line of sight, diffraction and buildings | Merged; CI passed on Windows and Linux (2026-11-30, run 46395786405), including the terrain frozen checks. Local Linux gate passes with reference data; verification matrix 121/121. Choices in [0017](docs/decisions/0017-terrain-composite-and-gdal.md) and [0019](docs/decisions/0019-stage-8-terrain-choices.md); P.528 heights open to review (ISSUE-012) |
-| 9 | Additional models: ITM and two-ray | Not started |
+| 9 | Additional models: ITM and two-ray | Gate passed locally on Linux (2026-11-30), including the ITM and two-ray frozen checks; Windows CI pending at merge. Choices in [0021](docs/decisions/0021-itm-and-two-ray.md), several open to owner review (ITM defaults, curvature bound, P.528-5 eq. 75 vertical phase) |
 | 10 | Scale and performance | Not started |
 | 11 | Exports and measured-data comparison | Not started |
 | 12 | Local server and tile pipeline | Not started |
@@ -477,8 +477,11 @@ comes from the reference implementation.
 multipath are covered.
 
 **Build**
-- ITM (Longley-Rice) from the NTIA reference implementation, point-to-point mode.
-- Two-ray ground reflection as an additive model.
+- ITM (Longley-Rice) from the NTIA reference implementation, point-to-point mode
+  (NTIA v1.4, unmodified; decision 0021).
+- Two-ray ground reflection as an additive model: fast rate, with P.525 only,
+  antenna gains toward the reflection point, flat Earth with a curvature flag
+  (decision 0021).
 
 **Exit criteria (automated)**
 - `reference`: ITM matches the NTIA repository's test vectors.
