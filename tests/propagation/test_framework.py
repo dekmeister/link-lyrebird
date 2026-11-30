@@ -95,6 +95,7 @@ def test_p528_outside_its_envelope_is_computed_where_the_code_allows_else_nan() 
 @pytest.mark.req("CONV-10-01")
 @pytest.mark.req("CONV-10.4-01")
 @pytest.mark.req("CONV-10.4-02")
+@pytest.mark.req("CONV-10.4-09")
 def test_models_declare_standard_envelope_and_needs() -> None:
     p525, p528 = get_model("itu_p525"), get_model("itu_p528")
     assert p525.standard.startswith("ITU-R P.525-5") and "equation (5)" in p525.standard
