@@ -30,6 +30,7 @@ python -m pip install -e ".[dev]"     # set up (CI installs from uv.lock instead
 uv lock                                # after changing dependencies; commit uv.lock
 uv lock --check                        # is uv.lock up to date with pyproject.toml
 python tools/build_p528.py             # build the NTIA P.528 library (g++ or MSVC); needed to run P.528
+python tools/build_itm.py              # build the NTIA ITM library (g++ or MSVC); needed to run ITM
 pytest                                 # full suite, offline guard on
 pytest -m "unit or property"           # fast loop
 pytest --require-reference             # stage gate: missing reference data fails
@@ -74,7 +75,7 @@ tests/          mirrors src; tests/data holds redistributable fixtures
 reference_data/ git-ignored; user-supplied reference material
 docs/           design doc, decisions, verification status
 tools/          guards, report generators and build scripts
-third_party/    vendored third-party source (NTIA P.528), kept byte for byte;
+third_party/    vendored third-party source (NTIA P.528, NTIA ITM), kept byte for byte;
                 changes listed in each folder's MODIFICATIONS.md
 ```
 

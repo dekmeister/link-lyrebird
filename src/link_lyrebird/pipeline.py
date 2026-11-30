@@ -31,6 +31,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -51,18 +52,21 @@ from link_lyrebird.geometry import (
     antenna_position_ecef,
     antenna_vector_to_ecef,
     ecef_to_geodetic,
+    geodesic_direct,
     geodesic_inverse,
     geodetic_to_ecef,
     look_angles,
     position_converter,
 )
+from link_lyrebird.geometry.clearance import effective_radius_m
 from link_lyrebird.geometry.profile import Profile
 from link_lyrebird.ingest import IngestError, Trajectory, ingest_trajectory, scenario_leap_seconds
 from link_lyrebird.ingest.dem import TerrainError
 from link_lyrebird.ingest.patterns import load_pattern
 from link_lyrebird.linkbudget import NoiseModel, Radios, margin_db, received_power_dbm, snr_db
-from link_lyrebird.propagation import p525
+from link_lyrebird.propagation import itm, p525, two_ray
 from link_lyrebird.propagation.model import (
+    Default,
     OutOfEnvelopeError,
     PathInputs,
     PropagationModel,
@@ -71,6 +75,7 @@ from link_lyrebird.propagation.model import (
 from link_lyrebird.propagation.registry import PlannedModel, get_model
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 from link_lyrebird.scenario import Scenario
+from link_lyrebird.scenario.loader import SELECTION_KEYS
 from link_lyrebird.scenario.schema import Antenna, Link, ModelSelection, Platform
 from link_lyrebird.terrain import Terrain, open_terrain
 from link_lyrebird.timeline import resample_attitudes, resample_positions
@@ -436,13 +441,68 @@ class FastTerms:
     free_space_loss_db: FloatArray
     basic_loss_db: FloatArray
     rx_power_dbm: FloatArray
+    ground_reflection_loss_db: FloatArray
+    tx_reflection_gain_dbi: FloatArray
+    rx_reflection_gain_dbi: FloatArray
     reasons: dict[str, BoolArray] = field(default_factory=dict)
+    """Why a sample is missing; a step with a missing sample gets the names as flags."""
+    notes: dict[str, BoolArray] = field(default_factory=dict)
+    """Conditions on computed samples; a step gets the name as a flag if any of its
+    samples has it (decision 0021: two_ray_flat_earth)."""
+
+
+@dataclass(frozen=True)
+class Reflection:
+    """A link's two-ray selection, resolved for :func:`fast_terms` (decision 0021)."""
+
+    polarisation: Literal["horizontal", "vertical"]
+    permittivity: float
+    conductivity_s_per_m: float
+    surface_msl_m: float
+    """Height of the flat reflecting surface above mean sea level of ``geoid``."""
+    geoid: GeoidGrid
+    effective_radius_m: float
+    """k R1, for the curvature check only."""
+
+
+def _reflection(
+    chosen: list[Selected], geoid_grids: dict[str, Path], k_factor: float
+) -> Reflection | None:
+    """The link's two-ray selection, or None if it has none."""
+    for selected in chosen:
+        if selected.model.id != two_ray.MODEL_ID:
+            continue
+        sel = selected.selection
+        # The loader requires every key (TwoRay.parameters).
+        assert sel.polarisation is not None and sel.msl_datum is not None
+        assert sel.ground_permittivity is not None
+        assert sel.ground_conductivity_s_per_m is not None
+        assert sel.reflecting_surface_height_m is not None
+        return Reflection(
+            sel.polarisation,
+            sel.ground_permittivity,
+            sel.ground_conductivity_s_per_m,
+            sel.reflecting_surface_height_m,
+            GeoidGrid(geoid_grids[sel.msl_datum], sel.msl_datum),
+            effective_radius_m(k_factor),
+        )
+    return None
 
 
 def fast_terms(
-    tx: End, rx: End, tx_track: Track, rx_track: Track, frequency_hz: float, radios: Radios
+    tx: End,
+    rx: End,
+    tx_track: Track,
+    rx_track: Track,
+    frequency_hz: float,
+    radios: Radios,
+    reflection: Reflection | None = None,
 ) -> FastTerms:
-    """Every fast-rate term of a link (design doc 11.2 step 3; decision 0011)."""
+    """Every fast-rate term of a link (design doc 11.2 step 3; decision 0011).
+
+    With ``reflection``, the two-ray ground reflection is added to the
+    free-space loss at every sample (decision 0021).
+    """
     m = tx_track.ecef_m.shape[0]
 
     def nan() -> FloatArray:
@@ -460,6 +520,9 @@ def fast_terms(
         free_space_loss_db=nan(),
         basic_loss_db=nan(),
         rx_power_dbm=nan(),
+        ground_reflection_loss_db=nan(),
+        tx_reflection_gain_dbi=nan(),
+        rx_reflection_gain_dbi=nan(),
     )
     reasons = {
         "missing_tx_position": np.isnan(tx_track.ecef_m).any(axis=1),
@@ -471,6 +534,10 @@ def fast_terms(
     idx = np.flatnonzero(valid)
     reasons["polarisation_undefined"] = np.zeros(m, dtype=bool)
     reasons["coincident_antennas"] = np.zeros(m, dtype=bool)
+    if reflection is not None:
+        for name in ("two_ray_null", "two_ray_below_surface", "two_ray_polarisation_unsupported"):
+            reasons[name] = np.zeros(m, dtype=bool)
+        terms.notes["two_ray_flat_earth"] = np.zeros(m, dtype=bool)
     terms.reasons = reasons
     if idx.size == 0:
         return terms
@@ -512,11 +579,112 @@ def fast_terms(
     terms.rx_gain_dbi[idx] = g_rx
     terms.polarisation_loss_db[idx] = pol
     terms.free_space_loss_db[idx] = fsl
-    terms.basic_loss_db[idx] = fsl
-    terms.rx_power_dbm[idx] = received_power_dbm(radios, g_tx, fsl, pol, g_rx)
+    basic = fsl
+    if reflection is not None:
+        ground = _two_ray_terms(
+            reflection, tx, rx, tx_ref, rx_ref, tx_track.attitude_xyzw[idx],
+            rx_track.attitude_xyzw[idx], tx_ant, rx_ant, g_tx, g_rx, frequency_hz,
+        )  # fmt: skip
+        terms.ground_reflection_loss_db[idx] = ground.loss_db
+        terms.tx_reflection_gain_dbi[idx] = ground.tx_gain_dbi
+        terms.rx_reflection_gain_dbi[idx] = ground.rx_gain_dbi
+        for name, mask in ground.reasons.items():
+            reasons[name][idx] = mask
+        terms.notes["two_ray_flat_earth"][idx] = ground.flat_earth
+        basic = fsl + ground.loss_db
+    terms.basic_loss_db[idx] = basic
+    terms.rx_power_dbm[idx] = received_power_dbm(radios, g_tx, basic, pol, g_rx)
     reasons["coincident_antennas"][idx] = ~(distance > 0.0)
     reasons["polarisation_undefined"][idx] = np.isnan(pol) & (distance > 0.0)
     return terms
+
+
+@dataclass(frozen=True)
+class _GroundRay:
+    loss_db: FloatArray
+    """A_2ray, NaN where it has no value."""
+    tx_gain_dbi: FloatArray
+    rx_gain_dbi: FloatArray
+    reasons: dict[str, BoolArray]
+    flat_earth: BoolArray
+
+
+def _two_ray_terms(
+    reflection: Reflection,
+    tx: End,
+    rx: End,
+    tx_ref: FloatArray,
+    rx_ref: FloatArray,
+    tx_q_xyzw: FloatArray,
+    rx_q_xyzw: FloatArray,
+    tx_ant: FloatArray,
+    rx_ant: FloatArray,
+    g_tx_direct: FloatArray,
+    g_rx_direct: FloatArray,
+    frequency_hz: float,
+) -> _GroundRay:
+    """The two-ray term at each fast sample (decision 0021; ``propagation.two_ray``).
+
+    Heights above the reflecting surface: each antenna's ellipsoidal height
+    minus (surface height + N) at its ground point. Ground distance: the WGS 84
+    geodesic between the ground points (as for every model, design doc 4.1).
+    The reflection point lies on that geodesic at d_1 from the transmit end, on
+    the surface; each antenna's gain toward it comes from its pattern through
+    the Stage 3 look angles.
+    """
+    n = tx_ant.shape[0]
+    tx_lat, tx_lon, tx_h = ecef_to_geodetic(tx_ant)
+    rx_lat, rx_lon, rx_h = ecef_to_geodetic(rx_ant)
+    try:
+        h1 = tx_h - (reflection.surface_msl_m + reflection.geoid.undulation_m(tx_lat, tx_lon))
+        h2 = rx_h - (reflection.surface_msl_m + reflection.geoid.undulation_m(rx_lat, rx_lon))
+    except DatumError as exc:
+        raise RunError(f"two_ray: {exc}") from exc
+    inverse = geodesic_inverse(tx_lat, tx_lon, rx_lat, rx_lon)
+    d = np.asarray(inverse.distance_m, dtype=np.float64)
+    circular = not (tx.polarisation.is_linear and rx.polarisation.is_linear)
+    below = ~((h1 > 0.0) & (h2 > 0.0))
+    usable = ~below & (not circular)
+    loss = np.full(n, np.nan)
+    g_tx_r = np.full(n, np.nan)
+    g_rx_r = np.full(n, np.nan)
+    flat_earth = np.zeros(n, dtype=bool)
+    null = np.zeros(n, dtype=bool)
+    k = np.flatnonzero(usable)
+    if k.size:
+        geometry = two_ray.flat_geometry(d[k], h1[k], h2[k])
+        spec_lat, spec_lon, _ = geodesic_direct(
+            tx_lat[k], tx_lon[k], inverse.azimuth1_rad[k], geometry.reflection_distance_m
+        )
+        spec_h = reflection.surface_msl_m + reflection.geoid.undulation_m(spec_lat, spec_lon)
+        spec = geodetic_to_ecef(spec_lat, spec_lon, spec_h)
+        tx_att = Attitude.from_quaternion_xyzw(tx_q_xyzw[k])
+        rx_att = Attitude.from_quaternion_xyzw(rx_q_xyzw[k])
+        tx_look = look_angles(tx_ant[k], spec, tx_ref[k], tx_att, tx.mounting)
+        rx_look = look_angles(rx_ant[k], spec, rx_ref[k], rx_att, rx.mounting)
+        g_tx_r[k] = tx.pattern.gain_dbi(tx_look.theta_rad, tx_look.phi_rad)
+        g_rx_r[k] = rx.pattern.gain_dbi(rx_look.theta_rad, rx_look.phi_rad)
+        ratio = np.power(10.0, (g_tx_r[k] + g_rx_r[k] - g_tx_direct[k] - g_rx_direct[k]) / 20.0)
+        a = two_ray.two_ray_loss_db(
+            geometry,
+            frequency_hz,
+            reflection.permittivity,
+            reflection.conductivity_s_per_m,
+            reflection.polarisation,
+            ratio,
+        )
+        null[k] = ~np.isfinite(a)
+        loss[k] = np.where(np.isfinite(a), a, np.nan)
+        phase_error, hidden = two_ray.curvature_phase_error_rad(
+            d[k], h1[k], h2[k], reflection.effective_radius_m, frequency_hz
+        )
+        flat_earth[k] = hidden | (phase_error > two_ray.FLAT_EARTH_PHASE_BOUND_RAD)
+    reasons = {
+        "two_ray_null": null,
+        "two_ray_below_surface": below,
+        "two_ray_polarisation_unsupported": np.full(n, circular),
+    }
+    return _GroundRay(loss, g_tx_r, g_rx_r, reasons, flat_earth)
 
 
 @dataclass
@@ -625,6 +793,19 @@ def slow_terms(
     def heights(selected: Selected) -> tuple[FloatArray, FloatArray]:
         if selected.model.height_reference == "ellipsoidal":
             return np.asarray(tx_h), np.asarray(rx_h)
+        if selected.model.height_reference == "above_ground":
+            # Above the profile's height at each end (DEM with buildings merged,
+            # both ellipsoidal): ITM's structural heights (decision 0021). NaN
+            # where an end has no terrain.
+            equal = bool(getattr(selected.model, "equal_spacing", False))
+            ends = np.array(
+                [
+                    (raw_profile(j, equal).height_m[0], raw_profile(j, equal).height_m[-1])
+                    for j in range(idx.size)
+                ],
+                dtype=np.float64,
+            ).reshape(-1, 2)
+            return np.asarray(tx_h) - ends[:, 0], np.asarray(rx_h) - ends[:, 1]
         datum = selected.selection.msl_datum
         assert datum is not None  # the loader requires it for MSL models
         grid = GeoidGrid(geoid_grids[datum], datum)
@@ -636,28 +817,35 @@ def slow_terms(
         except DatumError as exc:
             raise RunError(f"link {link.id!r}: {selected.model.id}: {exc}") from exc
 
-    profiles: dict[int, Profile] = {}
+    profiles: dict[tuple[int, bool], Profile] = {}
 
-    def raw_profile(j: int) -> Profile:
-        if j not in profiles:
+    def raw_profile(j: int, equal_spacing: bool = False) -> Profile:
+        key = (j, equal_spacing)
+        if key not in profiles:
             assert terrain is not None  # the loader requires a DEM for profile models
             try:
-                profiles[j] = terrain.profile(
-                    float(tx_lat[j]), float(tx_lon[j]), float(rx_lat[j]), float(rx_lon[j])
+                profiles[key] = terrain.profile(
+                    float(tx_lat[j]),
+                    float(tx_lon[j]),
+                    float(rx_lat[j]),
+                    float(rx_lon[j]),
+                    equal_spacing=equal_spacing,
                 )
             except TerrainError as exc:
                 raise RunError(f"link {link.id!r}, t = {analysis_t_s[idx[j]]} s: {exc}") from exc
-        return profiles[j]
+        return profiles[key]
 
     def model_profile(selected: Selected, j: int) -> Profile | None:
         model = selected.model
         if not model.needs_profile:
             return None
-        profile = raw_profile(j)
+        profile = raw_profile(j, bool(getattr(model, "equal_spacing", False)))
         if not model.handles_curvature:
             assert terrain is not None
             profile = replace(profile, height_m=profile.curved(terrain.effective_radius_m))
-        if model.height_reference == "msl" and profile.complete:
+        # The geoid goes with every model that names an msl_datum: P.528 and P.526 take
+        # heights above sea level; ITM takes its profile above sea level (decision 0021).
+        if selected.selection.msl_datum is not None and profile.complete:
             datum = selected.selection.msl_datum
             assert datum is not None
             try:
@@ -667,17 +855,39 @@ def slow_terms(
         return profile
 
     def path_inputs(selected: Selected, j: int, h_tx: FloatArray, h_rx: FloatArray) -> PathInputs:
+        def value(key: str) -> object:
+            return setting(selected, key)[0]
+
+        def number(key: str) -> float | None:
+            v = value(key)
+            return None if v is None else float(v)  # type: ignore[arg-type]
+
+        def text(key: str) -> str | None:
+            v = value(key)
+            return None if v is None else str(v)
+
+        def flag(key: str) -> bool | None:
+            v = value(key)
+            return None if v is None else bool(v)
+
         return PathInputs(
             frequency_hz=link.frequency_hz,
             range_m=float(range_m[j]),
             distance_m=float(distance[j]),
             heights_m=(float(h_tx[j]), float(h_rx[j])),
             time_percent=_time_percent(selected),
-            polarisation=selected.selection.polarisation,
-            ground_permittivity=selected.selection.ground_permittivity,
-            ground_conductivity_s_per_m=selected.selection.ground_conductivity_s_per_m,
+            polarisation=text("polarisation"),
+            ground_permittivity=number("ground_permittivity"),
+            ground_conductivity_s_per_m=number("ground_conductivity"),
             profile=model_profile(selected, j),
             effective_radius_m=None if terrain is None else terrain.effective_radius_m,
+            location_percent=number("location_percent"),
+            situation_percent=number("situation_percent"),
+            climate=text("climate"),
+            surface_refractivity_n_units=number("surface_refractivity"),
+            variability_mode=text("variability_mode"),
+            eliminate_location_variability=flag("eliminate_location_variability"),
+            eliminate_situation_variability=flag("eliminate_situation_variability"),
         )
 
     # An additive model may set the heights the primary model is given (decision 0019: P.526
@@ -910,6 +1120,23 @@ DEFAULT_TIME_PERCENT = 50.0
 """Design doc 6.3: "A run uses one stated percentage per link (median by default)"."""
 
 
+def setting(selected: Selected, key: str) -> tuple[object, str | None]:
+    """A selection key's value and, if the model's default was used, that default's source.
+
+    The scenario's value when given; else the model's declared default
+    (decision 0021); else None. Keys the model does not accept are None.
+    """
+    if key not in selected.model.parameters.accepted:
+        return None, None
+    given = getattr(selected.selection, SELECTION_KEYS[key])
+    if given is not None:
+        return given, None
+    defaults: dict[str, Default] = getattr(selected.model, "defaults", {})
+    if key in defaults:
+        return defaults[key].value, defaults[key].source
+    return None, None
+
+
 def _time_percent(selected: Selected) -> float | None:
     """The time percentage a model is run at: the scenario's, or the median by default."""
     if "time_percent" not in selected.model.parameters.accepted:
@@ -947,6 +1174,10 @@ _SAMPLE_TERMS = (
     ("tx_phi", "rad", "tx_phi_rad"),
     ("rx_theta", "rad", "rx_theta_rad"),
     ("rx_phi", "rad", "rx_phi_rad"),
+    # Stage 9 (decision 0021): the two-ray term and the gains along the reflected ray.
+    ("ground_reflection_loss", "db", "ground_reflection_loss_db"),
+    ("tx_reflection_gain", "dbi", "tx_reflection_gain_dbi"),
+    ("rx_reflection_gain", "dbi", "rx_reflection_gain_dbi"),
 )
 
 
@@ -980,6 +1211,9 @@ def aggregate_link(
         if window.size == 0:
             flags[i].add("empty_window")
             continue
+        for name, mask in terms.notes.items():
+            if np.any(mask[lo[i] : hi[i]]):
+                flags[i].add(name)
         if np.any(np.isnan(window)):
             for name, mask in terms.reasons.items():
                 if np.any(mask[lo[i] : hi[i]]):
@@ -1175,6 +1409,8 @@ def _model_flag_texts(flags: set[str]) -> dict[str, str]:
         "knife-edge assumption of P.526-16 section 4.1 (decision 0017)",
         "terrain_not_applied_troposcatter": "the path is obstructed but P.528 is in "
         "troposcatter mode, so no terrain excess was added (decision 0019)",
+        **itm.FLAG_TEXTS,
+        **two_ray.FLAG_TEXTS,
     }
     out: dict[str, str] = {}
     for flag in flags:
@@ -1241,6 +1477,27 @@ def _pattern_info(pattern: GainPattern) -> dict[str, object]:
     }
 
 
+def _defaulted_keys(selected: Selected) -> dict[str, object]:
+    """For a model that declares defaults (decision 0021): every such key's value, and the
+    source of each default used. Empty for other models, so their records are unchanged."""
+    defaults: dict[str, Default] = getattr(selected.model, "defaults", {})
+    if not defaults:
+        # Other keys the model takes (P.526 and two-ray ground constants, the two-ray
+        # surface height), as given in the scenario.
+        listed = {"time_percent", "polarisation", "msl_datum"}
+        return {
+            SELECTION_KEYS[key]: getattr(selected.selection, SELECTION_KEYS[key])
+            for key in sorted(selected.model.parameters.accepted - listed)
+        }
+    out: dict[str, object] = {
+        key: setting(selected, key)[0] for key in sorted(defaults) if key != "polarisation"
+    }
+    out["defaults_used"] = {
+        key: source for key in sorted(defaults) if (source := setting(selected, key)[1]) is not None
+    }
+    return out
+
+
 def _selection_record(selected: Selected) -> dict[str, object]:
     model, selection = selected.model, selected.selection
     takes_percent = "time_percent" in model.parameters.accepted
@@ -1254,8 +1511,9 @@ def _selection_record(selected: Selected) -> dict[str, object]:
         else "scenario"
         if selection.time_percent is not None
         else "default: the median (design doc 6.3)",
-        "polarisation": selection.polarisation,
+        "polarisation": setting(selected, "polarisation")[0],
         "msl_datum": selection.msl_datum,
+        **_defaulted_keys(selected),
         "height_reference": model.height_reference,
         "envelope_source": model.envelope.source,
         "rate": "slow: once per analysis step at its centre, applied as the excess over "
@@ -1387,14 +1645,23 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
         tx = _end(scenario, link.tx, patterns)
         rx = _end(scenario, link.rx, patterns)
         radios = _radios(link, tx, rx)
+        chosen = link_models[link.id]
+        reflection = _reflection(
+            chosen, dict(doc.environment.geoid_grids), doc.environment.k_factor
+        )
         terms = fast_terms(
-            tx, rx, tracks[tx.platform_id], tracks[rx.platform_id], link.frequency_hz, radios
+            tx,
+            rx,
+            tracks[tx.platform_id],
+            tracks[rx.platform_id],
+            link.frequency_hz,
+            radios,
+            reflection,
         )
         constant = frozenset(
             {f"tx_{f.value}" for f in tx.pattern.flags(link.frequency_hz)}
             | {f"rx_{f.value}" for f in rx.pattern.flags(link.frequency_hz)}
         )
-        chosen = link_models[link.id]
         slow = None
         if link.id in slow_links:
             slow = slow_terms(
@@ -1414,6 +1681,8 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
             for step_flags in slow.flags:
                 model_flags |= step_flags
         rows = aggregate_link(terms, radios, timelines, constant, row_flags, slow)
+        for row in rows.flags:
+            model_flags |= {f for f in row if f.startswith("two_ray_")}
         tables.append(_table(link.id, rows))
         link_records.append(
             {

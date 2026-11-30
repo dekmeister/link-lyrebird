@@ -762,3 +762,33 @@ id = "CONV-11.2-09"
 section = "11.2"
 stage = 8
 text = "With terrain, the limit comes from the ray moving past an obstacle by a fraction of the first Fresnel radius; Stage 8 implements it with a convergence test."
+
+[[requirement]]
+id = "CONV-10.4-03"
+section = "10.4"
+stage = 9
+text = "ITM (Longley-Rice) | Primary, terrain paths near the surface | 20 MHz to 20 GHz | Yes"
+
+[[requirement]]
+id = "CONV-10.4-05"
+section = "10.4"
+stage = 9
+text = "Two-ray ground reflection | Additive to P.525 only, flat terrain or water; evaluated at the fast rate"
+
+[[requirement]]
+id = "CONV-10.4-10"
+section = "10.4"
+stage = 9
+text = "It is given each antenna's height above the profile at its end, and the raw profile, equally spaced at the DEM's native spacing, in heights above mean sea level of the selection's `msl_datum`."
+
+[[requirement]]
+id = "CONV-10.4-11"
+section = "10.4"
+stage = 9
+text = "Every other ITM selection key has a default taken from a cited NTIA or ITU-R source, and the manifest records each default used and its source (decision 0021)."
+
+[[requirement]]
+id = "CONV-10.4-12"
+section = "10.4"
+stage = 9
+text = "each antenna's gain toward the reflection point comes from its pattern, and a sample where the Earth's curvature changes the path difference by more than the stated phase bound is flagged (decision 0021)."

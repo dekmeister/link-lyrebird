@@ -25,6 +25,10 @@ if TYPE_CHECKING:
     from link_lyrebird.geometry.profile import Profile
 
 Kind = Literal["primary", "additive"]
+HeightReference = Literal["ellipsoidal", "msl", "above_ground"]
+"""How a model wants antenna heights: above the WGS 84 ellipsoid, above mean sea level
+of the selection's ``msl_datum``, or above the ground at the antenna's end of the
+profile (ITM's structural heights; decision 0021)."""
 
 
 class Dimension(Enum):
@@ -113,6 +117,8 @@ class PathInputs:
     - ``effective_radius_m``: k R1 from the scenario's k-factor (design doc
       7.3; decision 0019), for models that take it.
     - ``primary_mode``: for an additive model, the primary's mode at the step.
+    - ``location_percent`` to ``eliminate_situation_variability``: ITM's
+      selection keys, after defaults (decision 0021); None for other models.
     """
 
     frequency_hz: float
@@ -127,6 +133,25 @@ class PathInputs:
     effective_radius_m: float | None = None
     primary_mode: str | None = None
     """For an additive model: the primary model's propagation mode at this step."""
+    location_percent: float | None = None
+    situation_percent: float | None = None
+    climate: str | None = None
+    surface_refractivity_n_units: float | None = None
+    variability_mode: str | None = None
+    eliminate_location_variability: bool | None = None
+    eliminate_situation_variability: bool | None = None
+
+
+@dataclass(frozen=True)
+class Default:
+    """A value a model uses for a selection key the scenario leaves out (decision 0021).
+
+    ``source`` cites where the value comes from; the run manifest records it
+    beside every key that took its default.
+    """
+
+    value: float | str | bool
+    source: str
 
 
 @dataclass(frozen=True)
@@ -169,11 +194,15 @@ class PropagationModel(Protocol):
     handles_curvature: bool
     kind: Kind
     parameters: Parameters
-    height_reference: Literal["ellipsoidal", "msl"]
     allowed_primaries: frozenset[str]
     """For additive models: the primary models it may be combined with."""
     slow: bool
     """True if evaluated once per analysis step (decision 0011); free space is fast."""
+
+    @property
+    def height_reference(self) -> HeightReference:
+        """The reference the model's antenna heights are given in (read-only)."""
+        ...
 
     @property
     def implementation(self) -> str:

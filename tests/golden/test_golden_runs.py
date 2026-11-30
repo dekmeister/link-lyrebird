@@ -13,7 +13,8 @@ Columns added to the results after a golden file was recorded are not part
 of it. The golden file's own columns must still match exactly, and each
 added column must be listed in ADDED_SINCE with the value it must take for
 this scenario. Stage 7 added the slow-model columns, which are empty for a
-free-space-only run, and Stage 8 the terrain columns, likewise empty.
+free-space-only run, Stage 8 the terrain columns and Stage 9 the two-ray
+columns, likewise empty.
 """
 
 from __future__ import annotations
@@ -44,6 +45,14 @@ ADDED_SINCE = {
     "clearance_m": "",
     "fresnel_radius_m": "",
     "propagation_mode": "",
+    # Stage 9 (decision 0021): the two-ray term and the gains along the reflected ray at
+    # the worst and best samples, empty without a two-ray model.
+    "ground_reflection_loss_at_min_db": "",
+    "tx_reflection_gain_at_min_dbi": "",
+    "rx_reflection_gain_at_min_dbi": "",
+    "ground_reflection_loss_at_max_db": "",
+    "tx_reflection_gain_at_max_dbi": "",
+    "rx_reflection_gain_at_max_dbi": "",
 }
 
 
