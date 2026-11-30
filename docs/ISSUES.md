@@ -11,8 +11,8 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ID | Title | Status | Blocks |
 | --- | --- | --- | --- |
 | ISSUE-001 | LGPL and other weak-copyleft licences in the core | Closed 2026-11-15 (owner): certifi stays in the bundle with the MPL-2.0 notice; the notice itself is Stage 14 work | Stage 14 notices |
-| ISSUE-002 | CI has never run; nothing tested on Windows | Open | The next merge after the GitHub repository exists |
-| ISSUE-003 | Frozen-test firewall block is not proven to work | Open | Stage 0 CI exit criteria |
+| ISSUE-002 | CI has never run; nothing tested on Windows | Closed 2026-11-15: first green run on both platforms (decision 0018) | None |
+| ISSUE-003 | Frozen-test firewall block is not proven to work | Open: the rule is created and CI passes, but nothing shows it blocks traffic | Stage 12 |
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
 | ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
 | ISSUE-006 | No dependency lock file to check the licence inventory against | Closed 2026-11-15 (fix/lock-file, decision 0016) | None |
@@ -68,6 +68,10 @@ Stages are merged on local Linux checks until the GitHub repository exists.
 the Windows frozen job, path handling and the PowerShell firewall step are all
 untested. The first CI run must pass on both platforms before any further
 merge.
+
+Closed 2026-11-15. The repository exists and CI is green on Windows and Linux,
+including both frozen jobs (decision 0018). The first run found two Windows
+defects, now fixed, and one CI step that needed rewriting.
 
 ## ISSUE-003: Frozen-test firewall block is not proven to work
 
