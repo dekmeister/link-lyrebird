@@ -446,13 +446,13 @@ class ModelResult:
 | ITU-R P.525 free space | Primary, baseline | All | No | Implemented from the Recommendation |
 | ITU-R P.528-5 | Primary, air-ground and air-air | 100 MHz to 30 GHz | No (smooth Earth) | [NTIA reference implementation](https://github.com/NTIA/p528), wrapped |
 | ITM (Longley-Rice) | Primary, terrain paths near the surface | 20 MHz to 20 GHz | Yes | [NTIA reference implementation](https://www.its.ntia.gov/radio-propagation-software/), wrapped |
-| ITU-R P.526 | Additive, terrain and building diffraction | To be confirmed | Yes | Implemented from the Recommendation |
+| ITU-R P.526-16 | Additive, terrain and building diffraction (section 4.5, general path) | 30 MHz upward, to be confirmed against the text (decision 0017) | Yes | Implemented from the Recommendation |
 | Two-ray ground reflection | Additive, flat terrain or water | Analytic | No | Implemented from first principles |
 | ITU-R P.676 gases | Additive, small below S band | To be confirmed | No | Implemented from the Recommendation |
 
 - Frequency ranges for P.528 and ITM are as stated by NTIA. Height, distance and time-percentage limits for every model are to be taken from the in-force text of each Recommendation when the plugin is written.
 - Deferred: ITU-R P.452, P.2108 clutter, P.533 HF skywave and P.368 groundwave. ITU-R P.1812 is excluded for airborne terminals because its scope does not cover air-ground paths.
-- Known gap: no standard model covers an airborne terminal over specific terrain. v1 addresses it with P.528 plus line-of-sight masking and P.526 diffraction, flagged as a composite method.
+- Known gap: no standard model covers an airborne terminal over specific terrain. v1 addresses it with a composite method, flagged on every result that uses it (decision 0017): P.528 as the primary model plus P.526 section 4.5 as an additive model that contributes only the terrain's excess over a smooth sea-level Earth, `A_terrain = max(L_526(actual profile) − L_526(sea-level profile), 0)`, so the Earth's curvature that P.528 already contains is not counted twice. The additive model is allowed with P.528 only, and a clear path adds 0 dB.
 - P.528 runs the NTIA v5.1 reference code, vendored with one correction, through ctypes. Its selection names `polarisation` and an `msl_datum` with a geoid grid, the time percentage defaults to the median, and its envelope is that of the P.528-5 text (decision 0014).
 
 ## 11. Computation pipeline, decimation and performance
@@ -603,7 +603,7 @@ The project is licensed Apache-2.0 (decision 0005), with only permissively licen
 | --- | --- | --- | --- |
 | NumPy, SciPy | Arrays, rotations, interpolation | BSD-3-Clause | Core |
 | PROJ, pyproj | Datum transformations, geodesics | MIT | Core |
-| GDAL, rasterio | DEM, imagery and vector reading | MIT, BSD-3-Clause | Core |
+| GDAL (through rasterio and pyogrio wheels) | DEM and imagery (rasterio); GeoPackage and GeoJSON buildings (pyogrio) | MIT, BSD-3-Clause (rasterio), MIT (pyogrio); decision 0017 | Core |
 | Apache Arrow (pyarrow) | Parquet results | Apache-2.0 | Core |
 | CesiumJS | 3D viewer | Apache-2.0 | Viewer |
 | NTIA P.528 and ITM | Propagation reference implementations | NTIA terms, US government work | Core, wrapped |
@@ -630,7 +630,7 @@ These need a decision before or during the first vertical slice.
 - [ ] Which method reconstructs a 3D pattern from two principal cuts?
 - [x] Are installed or measured patterns available, or only datasheet cuts? Full 3D simulated patterns from HFSS (FFD files) are the main source; datasheet cuts remain a fallback (decision 0012, ISSUE-011).
 - [ ] Terrain tile format and conversion tool for the viewer, including its licence.
-- [ ] Confirm the composite method for airborne terminals over terrain (P.528 with masking and P.526), or prefer another.
+- [x] Composite method for airborne terminals over terrain: P.528 plus the terrain excess from P.526 section 4.5 (decision 0017). Open within it: whether P.528 should be given heights above local terrain instead of above sea level (measured in Stage 8).
 - [ ] Is the WebView2 runtime present on the target Windows machines, or must the viewer use the default browser or a bundled runtime?
 - [ ] Windows versions to support, GPU constraints, and whether code signing or application allowlisting is required on target machines.
 - [ ] Is an STK licence available for cross-checking a reference scenario?

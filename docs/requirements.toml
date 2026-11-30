@@ -666,3 +666,9 @@ id = "CONV-14-12"
 section = "14"
 stage = 7
 text = "A wrapped reference implementation should match its own test vectors to within rounding"
+
+[[requirement]]
+id = "CONV-7.1-01"
+section = "7.1"
+stage = 8
+text = "DEMs are read through GDAL, with GeoTIFF as the reference format."
