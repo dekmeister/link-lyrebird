@@ -672,3 +672,57 @@ id = "CONV-7.1-01"
 section = "7.1"
 stage = 8
 text = "DEMs are read through GDAL, with GeoTIFF as the reference format."
+
+[[requirement]]
+id = "CONV-7.1-02"
+section = "7.1"
+stage = 8
+text = "Each DEM declares its horizontal CRS, its vertical datum and whether it is a surface model (DSM, including canopy and roofs) or a bare-earth terrain model (DTM)."
+
+[[requirement]]
+id = "CONV-7.1-03"
+section = "7.1"
+stage = 8
+text = "Heights are sampled by bilinear interpolation."
+
+[[requirement]]
+id = "CONV-7.1-04"
+section = "7.1"
+stage = 8
+text = "A path that crosses nodata or leaves DEM coverage is an error for that time step. Missing terrain is never treated as zero height."
+
+[[requirement]]
+id = "CONV-7.2-01"
+section = "7.2"
+stage = 8
+text = "A profile is sampled along the WGS 84 geodesic between the two antennas' ground points, at a spacing no coarser than the DEM's native resolution."
+
+[[requirement]]
+id = "CONV-7.2-02"
+section = "7.2"
+stage = 8
+text = "Each profile point stores distance, ellipsoidal height and geoid undulation, so a model can be given either height reference."
+
+[[requirement]]
+id = "CONV-7.2-03"
+section = "7.2"
+stage = 8
+text = "Models that handle Earth curvature and refraction internally (P.528, ITM, P.452) receive the raw profile. Curvature is never applied twice."
+
+[[requirement]]
+id = "CONV-7.3-01"
+section = "7.3"
+stage = 8
+text = "The tool's own line-of-sight test uses an effective Earth radius of k times the true radius. The default k is 4/3 and is configurable per scenario."
+
+[[requirement]]
+id = "CONV-7.3-02"
+section = "7.3"
+stage = 8
+text = "Clearance is reported as a fraction of the first Fresnel zone radius at the worst obstacle"
+
+[[requirement]]
+id = "CONV-7.3-03"
+section = "7.3"
+stage = 8
+text = "Clearance below 0.6 F_1 is reported as obstructed for diffraction purposes."
