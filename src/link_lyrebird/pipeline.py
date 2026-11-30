@@ -666,6 +666,35 @@ def slow_terms(
                 raise RunError(f"link {link.id!r}: {model.id}: {exc}") from exc
         return profile
 
+    def path_inputs(selected: Selected, j: int, h_tx: FloatArray, h_rx: FloatArray) -> PathInputs:
+        return PathInputs(
+            frequency_hz=link.frequency_hz,
+            range_m=float(range_m[j]),
+            distance_m=float(distance[j]),
+            heights_m=(float(h_tx[j]), float(h_rx[j])),
+            time_percent=_time_percent(selected),
+            polarisation=selected.selection.polarisation,
+            ground_permittivity=selected.selection.ground_permittivity,
+            ground_conductivity_s_per_m=selected.selection.ground_conductivity_s_per_m,
+            profile=model_profile(selected, j),
+            effective_radius_m=None if terrain is None else terrain.effective_radius_m,
+        )
+
+    # An additive model may set the heights the primary model is given (decision 0019: P.526
+    # gives P.528 the heights above the surface fitted to the profile).
+    primary_heights: tuple[FloatArray, FloatArray] | None = None
+    for selected in models[1:]:
+        provider = getattr(selected.model, "primary_heights", None)
+        if provider is None:
+            continue
+        p_tx, p_rx = heights(selected)
+        given = [provider(path_inputs(selected, j, p_tx, p_rx)) for j in range(idx.size)]
+        primary_heights = (
+            np.array([g[0] for g in given], dtype=np.float64),
+            np.array([g[1] for g in given], dtype=np.float64),
+        )
+        break
+
     total = np.array(fsl, dtype=np.float64)  # free space unless a slow primary replaces it
     additive = np.zeros(idx.size)
     for position, selected in enumerate(models):
@@ -673,20 +702,14 @@ def slow_terms(
         if not model.slow:
             continue
         h_tx, h_rx = heights(selected)
+        if position == 0 and primary_heights is not None:
+            h_tx, h_rx = primary_heights
         if position == 0:
             out.tx_height_m[idx], out.rx_height_m[idx] = h_tx, h_rx
         for j, k in enumerate(idx.tolist()):
-            path = PathInputs(
-                frequency_hz=link.frequency_hz,
-                range_m=float(range_m[j]),
-                distance_m=float(distance[j]),
-                heights_m=(float(h_tx[j]), float(h_rx[j])),
-                time_percent=_time_percent(selected),
-                polarisation=selected.selection.polarisation,
-                ground_permittivity=selected.selection.ground_permittivity,
-                ground_conductivity_s_per_m=selected.selection.ground_conductivity_s_per_m,
-                profile=model_profile(selected, j),
-                effective_radius_m=None if terrain is None else terrain.effective_radius_m,
+            path = replace(
+                path_inputs(selected, j, h_tx, h_rx),
+                primary_mode=None if position == 0 else out.mode[k],
             )
             try:
                 flags = check_envelope(model, path, strict)
@@ -778,7 +801,10 @@ def terrain_step_limit(
         hdot = (d2 / d) m_tx + (d1 / d) m_rx,
         m = |v_up| + theta_el |v_along| + s |v_across|
 
-    with eps = 0.5 dB, k_nu = 20 / ln 10 dB per unit nu (P.526-16 eq. 30),
+    with eps = 0.5 dB and k the largest slope of the section 4.5 loss with nu:
+    k = k_nu (1 + (10 + 0.02 d) / 6), k_nu = 20 / ln 10 dB per unit nu (eq. 30) and
+    the factor from eq. 57 (d in km; decision 0019 corrects decision 0017, which
+    took k_nu alone),
     F1 the first Fresnel radius at the obstacle, d1 and d2 its distances from
     the transmit and receive ends, v an antenna's velocity (central difference
     of its fast-rate positions), theta_el the ray's elevation at that end and s
@@ -868,7 +894,11 @@ def terrain_step_limit(
         hdot = (d2 / d) * rates["tx"] + (d1 / d) * rates["rx"]
         if not hdot > 0:
             continue
-        limit = 2.0 * TERRAIN_STEP_TOLERANCE_DB * f1 / (math.sqrt(2.0) * K_NU_DB * hdot)
+        # Slope of the loss the composite uses: P.526-16 eq. 57 gives dL_b/dL_uc =
+        # 1 + exp(-L_uc / 6)(10 + 0.02 d) / 6 <= 1 + (10 + 0.02 d) / 6 (d in km), and
+        # dL_uc/dnu <= 20 / ln 10 (eq. 31's largest slope, at nu = 0.1; eq. 30's at 0).
+        k_loss = K_NU_DB * (1.0 + (10.0 + 0.02 * d / 1000.0) / 6.0)
+        limit = 2.0 * TERRAIN_STEP_TOLERANCE_DB * f1 / (math.sqrt(2.0) * k_loss * hdot)
         if best is None or limit < best.step_s:
             best = StepProbe(
                 link.id, float(times_s[i]), limit, f1, d1, d, hdot, slope, clear.worst_fraction
@@ -1049,8 +1079,10 @@ _COLUMN_DOCS: dict[str, str] = {
     "model_free_space_loss_db": "the primary model's own free-space loss at T_k",
     "atmospheric_absorption_db": "the primary model's atmospheric absorption at T_k",
     "model_distance_m": "WGS 84 geodesic distance between the antennas' ground points at T_k",
-    "model_tx_height_m": "transmit antenna height in the primary model's height reference at T_k",
-    "model_rx_height_m": "receive antenna height in the primary model's height reference at T_k",
+    "model_tx_height_m": "transmit antenna height given to the primary model at T_k: in its "
+    "height reference, or above the profile's fitted surface with P.526 (decision 0019)",
+    "model_rx_height_m": "receive antenna height given to the primary model at T_k: in its "
+    "height reference, or above the profile's fitted surface with P.526 (decision 0019)",
     "additive_loss_db": "sum of the additive models' losses at T_k (included in model_loss_db); "
     "for P.526 the terrain excess over a smooth sea-level Earth (decision 0017)",
     "clearance_m": "clearance of the direct ray over the worst obstacle at T_k (k-factor "
@@ -1132,14 +1164,17 @@ def _model_flag_texts(flags: set[str]) -> dict[str, str]:
         "troposcatter models may not be consistent (WARNING__DFRAC_TROPO_REGION)",
         "p528_warning_height_limit": "P.528 warning: a terminal is above the 20 km limit of the "
         "Recommendation; informative only (WARNING__HEIGHT_LIMIT_H_1/2)",
-        "composite": "composite method: P.528 plus the P.526-16 section 4.5 terrain excess over "
-        "a smooth sea-level Earth; not a standard model (decision 0017)",
+        "composite": "composite method: P.528 with heights above the profile's fitted surface, "
+        "plus the P.526-16 section 4.5 terrain excess over that surface; not a standard model "
+        "(decisions 0017, 0019)",
         "terrain_missing": "the profile crosses DEM nodata or leaves DEM coverage; no result "
         "(design doc 7.1)",
         "obstructed": "clearance below 0.6 of the first Fresnel radius at the worst obstacle "
         "(design doc 7.3)",
         "diffraction_angle_large": "the diffraction angle exceeds about 0.2 rad, outside the "
         "knife-edge assumption of P.526-16 section 4.1 (decision 0017)",
+        "terrain_not_applied_troposcatter": "the path is obstructed but P.528 is in "
+        "troposcatter mode, so no terrain excess was added (decision 0019)",
     }
     out: dict[str, str] = {}
     for flag in flags:
@@ -1275,8 +1310,8 @@ def _terrain_default_step(
     whole = max(1, math.floor(best.step_s / fast.step_s))
     return (
         whole * fast.step_s,
-        "default: the terrain limit 2 eps F1 / (sqrt(2) k_nu hdot), eps = 0.5 dB, rounded down "
-        "to whole fast steps (decisions 0011, 0019)",
+        "default: the terrain limit 2 eps F1 / (sqrt(2) k hdot), eps = 0.5 dB, k = k_nu (1 + "
+        "(10 + 0.02 d) / 6), rounded down to whole fast steps (decisions 0011, 0019)",
     ), best
 
 

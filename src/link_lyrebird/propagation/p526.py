@@ -357,20 +357,16 @@ class GeneralPath:
     hrs_eff_m: float
 
 
-def general_path_loss(
-    distance_m: FloatArray,
-    height_m: FloatArray,
-    hts_m: float,
-    hrs_m: float,
-    effective_radius_m: float,
-    frequency_hz: float,
-    ground: Ground,
-) -> GeneralPath:
-    """Diffraction loss for a general terrestrial path (section 4.5.2, eqs 58 to 66).
+def fitted_surface(
+    distance_m: FloatArray, height_m: FloatArray, hts_m: float, hrs_m: float
+) -> tuple[float, float]:
+    """Heights h_st, h_sr of the smooth surface fitted to a profile (section 4.5.2, eqs 58 to 63).
 
-    Arguments as for :func:`bullington`; heights above sea level.
+    Metres above sea level at the transmit and receive ends. Arguments as for
+    :func:`bullington`. The antennas' effective heights are h_ts - h_st and
+    h_rs - h_sr (eqs 64a, 64b); eqs 63a to 63d keep each surface height at or
+    below the terrain under its antenna.
     """
-    actual = bullington(distance_m, height_m, hts_m, hrs_m, effective_radius_m, frequency_hz)
     d_i = np.asarray(distance_m, dtype=np.float64) / 1000.0  # km
     h_i = np.asarray(height_m, dtype=np.float64)
     d = float(d_i[-1])
@@ -399,6 +395,26 @@ def general_path_loss(
     h1, hn = float(h_i[0]), float(h_i[-1])
     hst = h1 if hstp > h1 else hstp  # eqs 63a, 63b
     hsr = hn if hsrp > hn else hsrp  # eqs 63c, 63d
+    return hst, hsr
+
+
+def general_path_loss(
+    distance_m: FloatArray,
+    height_m: FloatArray,
+    hts_m: float,
+    hrs_m: float,
+    effective_radius_m: float,
+    frequency_hz: float,
+    ground: Ground,
+) -> GeneralPath:
+    """Diffraction loss for a general terrestrial path (section 4.5.2, eqs 58 to 66).
+
+    Arguments as for :func:`bullington`; heights above sea level.
+    """
+    actual = bullington(distance_m, height_m, hts_m, hrs_m, effective_radius_m, frequency_hz)
+    h_i = np.asarray(height_m, dtype=np.float64)
+    d = float(distance_m[-1]) / 1000.0
+    hst, hsr = fitted_surface(distance_m, height_m, hts_m, hrs_m)
     hts_eff = hts_m - hst  # eq. 64a
     hrs_eff = hrs_m - hsr  # eq. 64b
     smooth = bullington(
@@ -422,18 +438,32 @@ MAX_DIFFRACTION_ANGLE_RAD = 0.2
 
 
 class P526Obstacles:
-    """Terrain and building excess over a smooth sea-level Earth (decision 0017, option A).
+    """Terrain and building excess over the profile's fitted smooth surface (decisions 0017, 0019).
 
-    A_terrain = max(L_526(actual profile) - L_526(sea-level profile), 0), each
-    L_526 by section 4.5 (eq. 66) with the same terminal heights above sea
-    level, frequency, effective Earth radius and ground. The sea-level profile
-    has every height 0 m, which is the smooth Earth that P.528 assumes, so the
-    curvature P.528 already contains is not counted twice. Allowed with P.528
-    only.
+    Decision 0017 (option A) as amended by decision 0019:
+
+    - P.528 is given the antennas' heights above the smooth surface fitted to
+      the profile, h_ts - h_st and h_rs - h_sr (P.526-16 eqs 58 to 64), through
+      :meth:`primary_heights`, instead of heights above sea level.
+    - A_terrain = max(L_526(actual profile) - L_526(reference profile), 0), each
+      L_526 by section 4.5 (eq. 66) with the same terminal heights above sea
+      level, frequency, effective Earth radius and ground. The reference
+      profile is that fitted surface (a straight line from h_st to h_sr), the
+      smooth Earth P.528 is now told about, so the curvature P.528 already
+      contains is not counted twice. A profile at 0 m (sea level) gives the
+      original sea-level reference.
+    - When P.528's mode is troposcatter, A_terrain is 0: diffraction does not
+      limit troposcatter, and adding it gave unbounded losses (decision 0019).
+      The step is flagged ``terrain_not_applied_troposcatter`` if the terrain
+      obstructs.
+
+    Allowed with P.528 only.
 
     Flags (prefixed with the model identifier by the pipeline):
 
     - ``composite``: every result; the combination is not a standard model.
+    - ``terrain_not_applied_troposcatter``: P.528 is in troposcatter mode and
+      the path is obstructed, so the terrain was not modelled (decision 0019).
     - ``terrain_missing``: the profile crosses nodata or leaves the DEM; the
       result is NaN (design doc 7.1).
     - ``obstructed``: clearance below 0.6 F1 at the worst obstacle (design
@@ -472,6 +502,22 @@ class P526Obstacles:
     def implementation(self) -> str:
         return IMPLEMENTATION
 
+    def primary_heights(self, path: PathInputs) -> tuple[float, float]:
+        """Heights to give the primary model: above the fitted surface (decision 0019).
+
+        h_ts - h_st and h_rs - h_sr (P.526-16 eqs 58 to 64) from the profile in
+        heights above sea level and the antennas' heights above sea level.
+        NaN for both if the profile is incomplete (no terrain, no result).
+        """
+        profile = path.profile
+        if profile is None:
+            raise ValueError(f"{MODEL_ID} needs a profile")
+        if not profile.complete:
+            return math.nan, math.nan
+        hts, hrs = path.heights_m
+        hst, hsr = fitted_surface(profile.distance_m, profile.msl_m, hts, hrs)
+        return hts - hst, hrs - hsr
+
     def evaluate(self, path: PathInputs) -> ModelResult:
         flags = {"composite"}
         profile = path.profile
@@ -489,19 +535,25 @@ class P526Obstacles:
         ae, f = path.effective_radius_m, path.frequency_hz
         heights = profile.msl_m
         actual = general_path_loss(profile.distance_m, heights, hts, hrs, ae, f, ground)
-        reference = general_path_loss(
-            profile.distance_m, np.zeros_like(heights), hts, hrs, ae, f, ground
-        )
+        hst, hsr = fitted_surface(profile.distance_m, heights, hts, hrs)
+        surface = hst + (hsr - hst) * profile.distance_m / profile.length_m
+        reference = general_path_loss(profile.distance_m, surface, hts, hrs, ae, f, ground)
         excess = max(actual.loss_db - reference.loss_db, 0.0)
         clear = clearance(profile.distance_m, heights, hts, hrs, f, ae)
         if clear.obstructed:
             flags.add("obstructed")
+        if path.primary_mode == "troposcatter":
+            excess = 0.0
+            if clear.obstructed:
+                flags.add("terrain_not_applied_troposcatter")
         bull = actual.actual
         theta = _diffraction_angle_rad(profile.distance_m, heights, hts, hrs, ae)
         if theta > MAX_DIFFRACTION_ANGLE_RAD:
             flags.add("diffraction_angle_large")
         components = {"p526_actual_db": actual.loss_db, "p526_reference_db": reference.loss_db}
         diagnostics = {
+            "fitted_surface_tx_m": hst,
+            "fitted_surface_rx_m": hsr,
             "bullington_nu": bull.nu,
             "clearance_fraction": clear.worst_fraction,
             "clearance_m": clear.worst_clearance_m,

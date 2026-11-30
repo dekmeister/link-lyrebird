@@ -34,13 +34,22 @@ class Terrain:
     ) -> Profile:
         """Raw profile from point 1 (transmit) to point 2, at the DEM's native spacing.
 
-        The spacing is taken at the mean latitude of the two ends.
+        The spacing is taken at the mean latitude of the two ends; the points
+        where the path crosses the DEM's lines of pixel centres are added
+        (decision 0019).
         Raises TerrainError if a geoid grid or a CRS transformation fails.
         """
         spacing = self.dem.spacing_m(0.5 * (lat1_rad + lat2_rad))
         merge = None if self.buildings is None else self.buildings.merge
         return extract_profile(
-            lat1_rad, lon1_rad, lat2_rad, lon2_rad, self.dem.ellipsoidal_height_m, spacing, merge
+            lat1_rad,
+            lon1_rad,
+            lat2_rad,
+            lon2_rad,
+            self.dem.ellipsoidal_height_m,
+            spacing,
+            merge,
+            self.dem.grid_crossings,
         )
 
     def describe(self) -> dict[str, object]:

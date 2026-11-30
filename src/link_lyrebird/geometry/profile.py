@@ -34,13 +34,16 @@ import numpy as np
 import numpy.typing as npt
 
 from link_lyrebird.geometry.datum import GeoidGrid
-from link_lyrebird.geometry.geodesic import geodesic_inverse, geodesic_points
+from link_lyrebird.geometry.geodesic import geodesic_direct, geodesic_inverse, geodesic_points
 
 FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
 
 HeightSampler = Callable[[FloatArray, FloatArray], FloatArray]
 """(lat_rad, lon_rad) -> ellipsoidal height in metres, NaN where missing."""
+
+CrossingFinder = Callable[[FloatArray, FloatArray, FloatArray], FloatArray]
+"""(distance_m, lat_rad, lon_rad) of points along a path -> extra distances to sample."""
 
 SurfaceMerger = Callable[[FloatArray, FloatArray, FloatArray], tuple[FloatArray, BoolArray]]
 """(lat_rad, lon_rad, terrain_m) -> (height_m, building mask); see ingest.buildings."""
@@ -114,16 +117,40 @@ def extract_profile(
     sampler: HeightSampler,
     max_spacing_m: float,
     merge: SurfaceMerger | None = None,
+    crossings: CrossingFinder | None = None,
 ) -> Profile:
     """Sample a profile along the geodesic from point 1 (transmit) to point 2 (receive).
 
     ``max_spacing_m`` is the largest allowed gap between points (the DEM's
     native spacing, design doc 7.2); points are equally spaced in geodesic
-    distance with both ground points included. ``merge`` adds buildings.
+    distance with both ground points included. ``crossings`` adds the points
+    where the path crosses the DEM's lines of pixel centres (decision 0019), so
+    the points are then not equally spaced (ITU-R P.526-16 section 4.5 allows
+    that). ``merge`` adds buildings.
     """
-    distance = float(geodesic_inverse(lat1_rad, lon1_rad, lat2_rad, lon2_rad).distance_m)
+    inverse = geodesic_inverse(lat1_rad, lon1_rad, lat2_rad, lon2_rad)
+    distance = float(inverse.distance_m)
     count = point_count(distance, max_spacing_m)
     lat, lon, dist = geodesic_points(lat1_rad, lon1_rad, lat2_rad, lon2_rad, count)
+    if crossings is not None and count > 2:
+        extra = crossings(dist, lat, lon)
+        # Keep crossings strictly inside the path and not within 1 mm of a regular point.
+        extra = extra[(extra > 1e-3) & (extra < distance - 1e-3)]
+        if extra.size:
+            merged = np.unique(np.concatenate([dist, extra]))
+            keep = np.concatenate([[True], np.diff(merged) > 1e-3])
+            merged = merged[keep]
+            merged[-1] = distance
+            lat_x, lon_x, _ = geodesic_direct(
+                np.full(merged.size, lat1_rad),
+                np.full(merged.size, lon1_rad),
+                np.full(merged.size, float(inverse.azimuth1_rad)),
+                merged,
+            )
+            lat_x[0], lon_x[0] = lat1_rad, lon1_rad
+            lat_x[-1], lon_x[-1] = lat2_rad, lon2_rad
+            lat, lon, dist = lat_x, lon_x, merged
+            count = dist.size
     terrain = np.asarray(sampler(lat, lon), dtype=np.float64)
     if merge is None:
         height, building = terrain.copy(), np.zeros(count, dtype=bool)

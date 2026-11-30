@@ -97,6 +97,41 @@ class DemReader:
         except SourceCrsError as exc:
             raise TerrainError(f"DEM {self.info.path}: {exc}") from exc
 
+    def pixel_coordinates(
+        self, lat_rad: FloatArray, lon_rad: FloatArray
+    ) -> tuple[FloatArray, FloatArray]:
+        """Fractional (column, row) of points; integers are pixel centres."""
+        x, y = self._raster_xy(lat_rad, lon_rad)
+        a, b, c, d, e, f = self._inv
+        return a * x + b * y + c - 0.5, d * x + e * y + f - 0.5
+
+    def grid_crossings(
+        self, distance_m: FloatArray, lat_rad: FloatArray, lon_rad: FloatArray
+    ) -> FloatArray:
+        """Distances at which a path crosses a line of pixel centres (decision 0019).
+
+        ``distance_m``, ``lat_rad``, ``lon_rad`` are points along the path, closely
+        enough spaced that each crossing lies between two of them. The bilinear
+        surface has its corners on those lines and is linear along the path
+        between them (exactly so along a row or a column), so sampling a profile
+        there as well makes its heights follow the surface's peaks and change
+        smoothly as the antennas move. The crossing is placed by linear
+        interpolation of the pixel coordinate between the two points.
+        """
+        col, row = self.pixel_coordinates(lat_rad, lon_rad)
+        out: list[FloatArray] = []
+        for coord in (col, row):
+            lo, hi = coord[:-1], coord[1:]
+            first = np.floor(np.minimum(lo, hi)) + 1.0
+            last = np.floor(np.maximum(lo, hi) - 1e-12)
+            for i in np.flatnonzero(last >= first):
+                lines = np.arange(first[i], last[i] + 0.5)
+                frac = (lines - lo[i]) / (hi[i] - lo[i])
+                out.append(distance_m[i] + frac * (distance_m[i + 1] - distance_m[i]))
+        if not out:
+            return np.empty(0)
+        return np.concatenate(out)
+
     def native_height_m(self, lat_rad: npt.ArrayLike, lon_rad: npt.ArrayLike) -> FloatArray:
         """The DEM's own height value (its declared datum) at each point; NaN where missing."""
         lat, lon = np.broadcast_arrays(

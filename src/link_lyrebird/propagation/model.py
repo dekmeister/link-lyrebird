@@ -112,6 +112,7 @@ class PathInputs:
       for a model that handles curvature itself.
     - ``effective_radius_m``: k R1 from the scenario's k-factor (design doc
       7.3; decision 0019), for models that take it.
+    - ``primary_mode``: for an additive model, the primary's mode at the step.
     """
 
     frequency_hz: float
@@ -124,6 +125,8 @@ class PathInputs:
     ground_conductivity_s_per_m: float | None = None
     profile: Profile | None = None
     effective_radius_m: float | None = None
+    primary_mode: str | None = None
+    """For an additive model: the primary model's propagation mode at this step."""
 
 
 @dataclass(frozen=True)

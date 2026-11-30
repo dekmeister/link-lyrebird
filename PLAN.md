@@ -21,7 +21,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 5 | Antenna patterns and polarisation | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review; HFSS FFD adapter wanted next (ISSUE-011) |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). Run-folder and link-budget details accepted in [0013](docs/decisions/0013-run-folder-and-link-budget.md) |
 | 7 | Propagation plugin framework and P.528 | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
-| 8 | Terrain, line of sight, diffraction and buildings | In progress on `stage-8`: set-up committed (GDAL wheels, synthetic DEM and building fixtures, offline GDAL helper; [0017](docs/decisions/0017-terrain-composite-and-gdal.md) records the composite method, P.526 section 4.5 and GDAL choices). Analysis code not started |
+| 8 | Terrain, line of sight, diffraction and buildings | In progress on `stage-8`: DEM and building readers, profiles, line of sight, P.526-16, the composite model and the terrain analysis step built ([0017](docs/decisions/0017-terrain-composite-and-gdal.md), [0019](docs/decisions/0019-stage-8-terrain-choices.md)); terrain CLI command, frozen check and gate to do |
 | 9 | Additional models: ITM and two-ray | Not started |
 | 10 | Scale and performance | Not started |
 | 11 | Exports and measured-data comparison | Not started |
@@ -453,7 +453,11 @@ comes from the reference implementation.
 - `property`: the terrain excess is never negative.
 - `construct`: a flat plateau compared with a sea-level flat case at the same
   heights above ground; the largest difference is stated (decision 0017,
-  limit 2).
+  limit 2). Stated, and settled by decision 0019: with P.528 given heights
+  above the fitted surface the two agree exactly; the comparison of the
+  options is docs/composite-height-study.md (ISSUE-012 keeps it open).
+- `construct`: no terrain excess is added while P.528 is in troposcatter
+  mode, and an obstructed step is flagged (decision 0019).
 - `construct`: a building placed on a clear path produces the same loss as a
   ridge of identical height and position.
 - `unit`: a profile crossing nodata or leaving coverage is an error for that
@@ -652,7 +656,7 @@ Depends on the chosen visual direction from the design exploration.
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method. Placeholder `lyrebird-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
 | ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
-| ~~Confirm the composite airborne-over-terrain method~~ Resolved: option A, P.528 plus the P.526 section 4.5 terrain excess ([0017](docs/decisions/0017-terrain-composite-and-gdal.md)); heights given to P.528 over terrain to be measured in Stage 8 | Stage 8 |
+| ~~Confirm the composite airborne-over-terrain method~~ Resolved: option A, P.528 plus the P.526 section 4.5 terrain excess ([0017](docs/decisions/0017-terrain-composite-and-gdal.md)); P.528 gets heights above the profile's fitted surface and no excess is added in troposcatter ([0019](docs/decisions/0019-stage-8-terrain-choices.md)), open to review (ISSUE-012) | Stage 8 |
 | Terrain tile format and tool | Stage 12 |
 | Visual direction | Stage 13 |
 | ~~Freezing tool for the Windows executable~~ Resolved: PyInstaller ([0001](docs/decisions/0001-freezing-tool.md)) | Stage 0 |

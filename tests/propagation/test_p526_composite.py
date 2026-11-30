@@ -6,7 +6,7 @@ the same, and the definition A_terrain = max(L_actual - L_reference, 0).
 """
 
 import math
-from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +29,7 @@ from link_lyrebird.geometry.geodesic import geodesic_direct, geodesic_inverse
 from link_lyrebird.geometry.profile import Profile, extract_profile
 from link_lyrebird.ingest.buildings import open_buildings
 from link_lyrebird.ingest.dem import open_dem
-from link_lyrebird.propagation.model import PathInputs
+from link_lyrebird.propagation.model import ModelResult, PathInputs
 from link_lyrebird.propagation.p526 import P526Obstacles, bullington
 from link_lyrebird.propagation.p528 import call_p528
 
@@ -194,61 +194,63 @@ def test_building_on_a_clear_path_equals_a_ridge_of_the_same_height_and_place(
 
 
 # --------------------------------------------------------------------------
-# Decision 0017, limit 2: a terminal on high ground
+# Decision 0017 limit 2, settled by decision 0019: a terminal on high ground
 # --------------------------------------------------------------------------
 
-PLATEAU_M = (200.0, 500.0, 1000.0)
-GROUND_ANTENNA_M = (2.0, 15.0, 50.0)
-AIRCRAFT_AGL_M = (100.0, 300.0, 1000.0, 3000.0)
-DISTANCES_KM = (5.0, 20.0, 50.0, 100.0, 200.0, 400.0)
-FREQUENCIES_MHZ = (400.0, 1350.0, 5000.0)
 
-
-def plateau_comparison() -> list[dict[str, float]]:
-    """Total composite loss over a flat plateau minus the same over flat sea level.
-
-    Both cases have the same antenna heights above the ground beneath them, so a
-    method that handled high ground perfectly would give the same total. Case A:
-    plateau of height P (every profile point P m above sea level), antennas at
-    P + h_g and P + h_a above sea level; P.528 gets those heights (decision 0014)
-    and P.526 adds max(L(plateau) - L(sea level), 0). Case B: everything at sea
-    level, P.528 gets h_g and h_a, and the excess is 0.
-    """
-    rows = []
-    for f in FREQUENCIES_MHZ:
-        for p in PLATEAU_M:
-            for hg in GROUND_ANTENNA_M:
-                for ha in AIRCRAFT_AGL_M:
-                    for dk in DISTANCES_KM:
-                        n = max(3, int(dk * 1000 / 100) + 1)  # 100 m spacing
-                        a_prof = _flat_profile(np.full(n, p), dk * 1000.0)
-                        excess = MODEL.evaluate(_inputs(a_prof, p + hg, p + ha, f * 1e6)).loss_db
-                        p528_a = call_p528(dk, p + hg, p + ha, f, 1, 50.0).a_db
-                        p528_b = call_p528(dk, hg, ha, f, 1, 50.0).a_db
-                        rows.append(
-                            {
-                                "f_mhz": f, "plateau_m": p, "ground_antenna_agl_m": hg,
-                                "aircraft_agl_m": ha, "distance_km": dk,
-                                "p528_plateau_db": p528_a, "excess_db": excess,
-                                "p528_sea_db": p528_b,
-                                "difference_db": (p528_a + excess) - p528_b,
-                            }
-                        )  # fmt: skip
-    return rows
+def _composite(profile: Profile, hts: float, hrs: float, f_mhz: float) -> tuple[float, ModelResult]:
+    """P.528 at the heights the P.526 model gives it, plus the P.526 excess (as the pipeline)."""
+    path = _inputs(profile, hts, hrs, f_mhz * 1e6)
+    h1, h2 = MODEL.primary_heights(path)
+    low, high = sorted((h1, h2))
+    primary = call_p528(profile.length_m / 1000.0, low, high, f_mhz, 1, 50.0)
+    extra = MODEL.evaluate(replace(path, primary_mode=primary.mode))
+    return primary.a_db + extra.loss_db, extra
 
 
 @pytest.mark.construct
-def test_flat_plateau_against_sea_level_states_the_largest_difference(
-    record_property: Callable[[str, object], None],
-) -> None:
-    # PLAN.md Stage 8 / decision 0017 limit 2: the comparison is made and its largest
-    # difference stated; the owner decides from it which heights P.528 should receive.
-    rows = plateau_comparison()
-    diffs = np.array([r["difference_db"] for r in rows])
-    assert np.all(np.isfinite(diffs))
-    worst = rows[int(np.argmax(np.abs(diffs)))]
-    record_property("plateau_largest_difference_db", float(worst["difference_db"]))
-    record_property("plateau_largest_difference_case", repr(worst))
-    print(
-        f"plateau comparison: largest |difference| {abs(worst['difference_db']):.2f} dB at {worst}"
-    )
+@pytest.mark.parametrize("f_mhz", [400.0, 5000.0])
+@pytest.mark.parametrize("plateau_m", [200.0, 1000.0])
+def test_flat_plateau_equals_the_same_geometry_at_sea_level(f_mhz: float, plateau_m: float) -> None:
+    # PLAN.md Stage 8 / decision 0017 limit 2. Flat ground at any height is the same geometry,
+    # so the exact answer is P.528 for the same heights above a sea-level surface. With
+    # decision 0019 P.528 gets heights above the fitted surface: for a flat profile at P,
+    # eqs 58 to 63 give h_st = h_sr = P, so P.528 gets h_g and h_a and the reference profile
+    # equals the actual one (excess 0). Tolerance 1e-6 dB: the heights are P + h - P in
+    # floating point. The comparison across all options is in docs/composite-height-study.md.
+    for dk in (5.0, 50.0, 200.0):
+        for hg in (2.0, 50.0):
+            for ha in (100.0, 3000.0):
+                n = int(dk * 1000 / 100) + 1
+                profile = _flat_profile(np.full(n, plateau_m), dk * 1000.0)
+                total, extra = _composite(profile, plateau_m + hg, plateau_m + ha, f_mhz)
+                exact = call_p528(dk, hg, ha, f_mhz, 1, 50.0).a_db
+                assert total == pytest.approx(exact, abs=1e-6), (dk, hg, ha)
+                assert extra.loss_db == pytest.approx(0.0, abs=1e-9)  # fitted sums round
+
+
+@pytest.mark.construct
+def test_p528_gets_heights_above_the_fitted_surface_not_above_sea_level() -> None:
+    # A 1 000 m plateau with antennas 15 m and 300 m above it: P.528 must get 15 m and 300 m,
+    # not 1 015 m and 1 300 m (decision 0014 item 5 as amended by decision 0019).
+    profile = _flat_profile(np.full(201, 1000.0), 20_000.0)
+    h1, h2 = MODEL.primary_heights(_inputs(profile, 1015.0, 1300.0))
+    assert (h1, h2) == pytest.approx((15.0, 300.0), abs=1e-9)
+    # A sea-level profile leaves the heights above sea level unchanged.
+    sea = _flat_profile(np.zeros(201), 20_000.0)
+    assert MODEL.primary_heights(_inputs(sea, 15.0, 300.0)) == pytest.approx((15.0, 300.0))
+
+
+@pytest.mark.construct
+def test_no_terrain_excess_when_p528_is_in_troposcatter() -> None:
+    # Decision 0019: a 300 m ridge mid-path on a 200 km path with 15 m and 100 m antennas at
+    # 5 GHz is deep in shadow; P.528 is in troposcatter there, so the excess is 0 and the step
+    # is flagged. In another mode the same profile gives a large excess.
+    x = np.arange(0.0, 200_000.0 + 1.0, 100.0)
+    h = np.clip(300.0 * (1.0 - np.abs(x - 100_000.0) / 1000.0), 0.0, None)
+    profile = _flat_profile(h, 200_000.0)
+    _, extra = _composite(profile, 15.0, 100.0, 5000.0)
+    assert extra.loss_db == 0.0
+    assert {"obstructed", "terrain_not_applied_troposcatter"} <= extra.flags
+    other = MODEL.evaluate(replace(_inputs(profile, 15.0, 100.0, 5e9), primary_mode="diffraction"))
+    assert other.loss_db > 0.0 and "terrain_not_applied_troposcatter" not in other.flags

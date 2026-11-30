@@ -279,6 +279,7 @@ Terrain and buildings feed the computation through path profiles. Imagery is for
 ### Line of sight and Fresnel clearance
 
 - The tool's own line-of-sight test uses an effective Earth radius of k times the true radius. The default k is 4/3 and is configurable per scenario.
+- The true radius is the WGS 84 mean radius R1 = (2a + b) / 3 = 6 371 008.8 m, so the default effective radius is 8 494.7 km. Line of sight, Fresnel clearance and diffraction all use k R1 (decision 0019).
 - Clearance is reported as a fraction of the first Fresnel zone radius at the worst obstacle:
 
 ```latex
@@ -293,6 +294,7 @@ F_1 = \sqrt{\frac{\lambda\, d_1 d_2}{d_1 + d_2}}
 - Buildings are added to the path profile as opaque obstacles. Loss is computed by the diffraction methods of ITU-R P.526.
 - v1 models no reflection from buildings and no penetration through them.
 - If the DEM is a surface model, buildings may already be in it. The scenario states whether building heights replace or add to the DEM inside each footprint.
+- The scenario names the attribute holding each building's height (metres). `add` puts the building on the DEM. `replace` with heights above ground takes the ground from the profile points just outside the footprint, so a building already in a surface model is not counted twice; absolute tops replace the DEM, and `add` with absolute tops is a load error. The profile's two end points, the ground under the antennas, are never raised (decision 0019).
 
 ### Imagery
 
@@ -449,14 +451,15 @@ class ModelResult:
 | ITU-R P.525 free space | Primary, baseline | All | No | Implemented from the Recommendation |
 | ITU-R P.528-5 | Primary, air-ground and air-air | 100 MHz to 30 GHz | No (smooth Earth) | [NTIA reference implementation](https://github.com/NTIA/p528), wrapped |
 | ITM (Longley-Rice) | Primary, terrain paths near the surface | 20 MHz to 20 GHz | Yes | [NTIA reference implementation](https://www.its.ntia.gov/radio-propagation-software/), wrapped |
-| ITU-R P.526-16 | Additive, terrain and building diffraction (section 4.5, general path) | 30 MHz upward, to be confirmed against the text (decision 0017) | Yes | Implemented from the Recommendation |
+| ITU-R P.526-16 | Additive, terrain and building diffraction (section 4.5, general path) | 30 MHz upward (section 4); the text states no upper limit (decision 0019) | Yes | Implemented from the Recommendation |
 | Two-ray ground reflection | Additive, flat terrain or water | Analytic | No | Implemented from first principles |
 | ITU-R P.676 gases | Additive, small below S band | To be confirmed | No | Implemented from the Recommendation |
 
 - Frequency ranges for P.528 and ITM are as stated by NTIA. Height, distance and time-percentage limits for every model are to be taken from the in-force text of each Recommendation when the plugin is written.
 - Deferred: ITU-R P.452, P.2108 clutter, P.533 HF skywave and P.368 groundwave. ITU-R P.1812 is excluded for airborne terminals because its scope does not cover air-ground paths.
-- Known gap: no standard model covers an airborne terminal over specific terrain. v1 addresses it with a composite method, flagged on every result that uses it (decision 0017): P.528 as the primary model plus P.526 section 4.5 as an additive model that contributes only the terrain's excess over a smooth sea-level Earth, `A_terrain = max(L_526(actual profile) − L_526(sea-level profile), 0)`, so the Earth's curvature that P.528 already contains is not counted twice. The additive model is allowed with P.528 only, and a clear path adds 0 dB.
+- Known gap: no standard model covers an airborne terminal over specific terrain. v1 addresses it with a composite method, flagged on every result that uses it (decisions 0017, 0019): P.528 as the primary model, given the antennas' heights above the smooth surface that P.526-16 eqs 58 to 64 fit to the profile, plus P.526 section 4.5 as an additive model that contributes only the terrain's excess over that surface, `A_terrain = max(L_526(actual profile) − L_526(fitted surface), 0)`, so the Earth's curvature that P.528 already contains is not counted twice. No excess is added while P.528 is in troposcatter mode; an obstructed step is then flagged. The additive model is allowed with P.528 only, and a clear path adds 0 dB. The choice of heights was measured against alternatives and stays open to review (docs/composite-height-study.md, ISSUE-012).
 - P.528 runs the NTIA v5.1 reference code, vendored with one correction, through ctypes. Its selection names `polarisation` and an `msl_datum` with a geoid grid, the time percentage defaults to the median, and its envelope is that of the P.528-5 text (decision 0014).
+- With the P.526 additive model, P.528's heights are above the profile's fitted surface rather than above mean sea level (decision 0019, amending decision 0014). The P.526 selection names `polarisation`, `msl_datum`, `ground_permittivity` and `ground_conductivity` (the ground constants of P.526-16 eqs 11a and 12a), with no defaults.
 
 ## 11. Computation pipeline, decimation and performance
 
@@ -483,6 +486,7 @@ A run is computed once, in full, before replay. The pipeline works at two rates 
 - The fast-rate series can optionally be stored for selected links and time windows when detail is needed.
 - Analysis step k aggregates the fast samples in the half-open window [T_k - step/2, T_k + step/2); a step whose window is empty or holds a missing sample has no aggregate (decision 0010).
 - Default analysis step: Δt ≤ 2ε / |dL/dt| over every slow term, with ε = 0.5 dB. With free space only there is no slow term, and the default equals the fast step. With terrain, the limit comes from the ray moving past an obstacle by a fraction of the first Fresnel radius; Stage 8 implements it with a convergence test. The step used and its inputs are recorded in the manifest (decision 0011).
+- The terrain limit is Δt ≤ 2ε F\_1 / (√2 k ḣ), with k = k\_ν (1 + (10 + 0.02 d) / 6), k\_ν = 20 / ln 10 dB per unit ν from P.526-16 eq. 30 and the factor from eq. 57 (d in km), evaluated at probe instants where the worst obstacle is within 0.6 F\_1, and rounded down to whole fast steps; with no such instant the default is the fast step. A slow model without terrain still needs `analysis_step` (decision 0019).
 
 ### Performance measures
 

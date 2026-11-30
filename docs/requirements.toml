@@ -744,3 +744,21 @@ id = "CONV-7.4-03"
 section = "7.4"
 stage = 8
 text = "Buildings are added to the path profile as opaque obstacles. Loss is computed by the diffraction methods of ITU-R P.526."
+
+[[requirement]]
+id = "CONV-10.4-08"
+section = "10.4"
+stage = 8
+text = "No excess is added while P.528 is in troposcatter mode; an obstructed step is then flagged. The additive model is allowed with P.528 only, and a clear path adds 0 dB."
+
+[[requirement]]
+id = "CONV-10.4-09"
+section = "10.4"
+stage = 8
+text = "ITU-R P.526-16 | Additive, terrain and building diffraction (section 4.5, general path) | 30 MHz upward (section 4); the text states no upper limit (decision 0019)"
+
+[[requirement]]
+id = "CONV-11.2-09"
+section = "11.2"
+stage = 8
+text = "With terrain, the limit comes from the ray moving past an obstacle by a fraction of the first Fresnel radius; Stage 8 implements it with a convergence test."
