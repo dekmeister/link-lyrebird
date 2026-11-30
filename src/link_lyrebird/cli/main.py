@@ -48,6 +48,26 @@ def build_parser() -> argparse.ArgumentParser:
     summary.add_argument("scenario", type=Path, help="scenario file (YAML)")
     summary.add_argument("platform", help="platform id")
 
+    profile = commands.add_parser(
+        "profile",
+        help="read the scenario's DEM and buildings and print a path profile",
+        description="Open the scenario's DEM and building file (environment.dem and "
+        "environment.buildings) and print the raw profile between two WGS 84 ground points, "
+        "as a run would build it: geodesic distance, position, terrain and surface height "
+        "above the WGS 84 ellipsoid, and which points a building sets (design doc 7.2, 7.4). "
+        "No file is modified.",
+    )
+    profile.add_argument("scenario", type=Path, help="scenario file (YAML)")
+    profile.add_argument("--from-lat", required=True, help="start latitude, e.g. -30deg")
+    profile.add_argument("--from-lon", required=True, help="start longitude, e.g. 140deg")
+    profile.add_argument("--to-lat", required=True, help="end latitude")
+    profile.add_argument("--to-lon", required=True, help="end longitude")
+    profile.add_argument(
+        "--msl-datum",
+        help="also give heights above mean sea level in this datum (named in "
+        "environment.geoid_grids)",
+    )
+
     position = commands.add_parser(
         "position",
         help="convert one position to WGS 84 and ECEF",
@@ -361,6 +381,74 @@ def _log_summary(scenario_path: Path, platform_id: str) -> int:
     return EXIT_OK
 
 
+def _profile(args: argparse.Namespace) -> int:
+    from link_lyrebird.geometry.datum import DatumError, GeoidGrid
+    from link_lyrebird.ingest.dem import TerrainError
+    from link_lyrebird.ingest.gis import RemotePathError
+    from link_lyrebird.scenario import ScenarioError, load_scenario
+    from link_lyrebird.terrain import open_terrain
+    from link_lyrebird.units import Dimension, UnitError, parse_quantity
+
+    try:
+        scenario = load_scenario(args.scenario)
+    except ScenarioError as exc:
+        print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)
+        for issue in exc.issues:
+            print(f"  {issue.format(exc.source)}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    env = scenario.document.environment
+    try:
+        ends = [
+            parse_quantity(getattr(args, name), Dimension.ANGLE)
+            for name in ("from_lat", "from_lon", "to_lat", "to_lon")
+        ]
+        terrain = open_terrain(env, env.geoid_grids)
+        if terrain is None:
+            raise TerrainError("the scenario has no environment.dem")
+        profile = terrain.profile(*ends)
+        if args.msl_datum is not None:
+            if args.msl_datum not in env.geoid_grids:
+                raise DatumError(f"no geoid grid for {args.msl_datum!r} in environment.geoid_grids")
+            if profile.complete:
+                profile = profile.with_geoid(
+                    GeoidGrid(env.geoid_grids[args.msl_datum], args.msl_datum)
+                )
+    except (UnitError, TerrainError, DatumError, RemotePathError) as exc:
+        print(f"cannot build the profile: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+
+    def number(value: float) -> float | None:
+        return None if math.isnan(value) else float(value)
+
+    points = []
+    for i in range(profile.distance_m.size):
+        point: dict[str, object] = {
+            "distance_m": float(profile.distance_m[i]),
+            "lat_deg": math.degrees(float(profile.lat_rad[i])),
+            "lon_deg": math.degrees(float(profile.lon_rad[i])),
+            "terrain_m": number(float(profile.terrain_m[i])),
+            "height_m": number(float(profile.height_m[i])),
+            "building": bool(profile.building[i]),
+        }
+        if profile.undulation_m is not None:
+            point["msl_m"] = number(float(profile.msl_m[i]))
+        points.append(point)
+    result = {
+        "terrain": terrain.describe(),
+        "profile": {
+            "length_m": profile.length_m,
+            "points": len(points),
+            "complete": profile.complete,
+            "building_points": int(profile.building.sum()),
+            "heights": "above the WGS 84 ellipsoid; no Earth curvature applied (design doc 7.2)",
+            "msl_datum": profile.datum,
+        },
+        "points": points,
+    }
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return EXIT_OK
+
+
 def _use_utf8_output() -> None:
     """Write standard output and error as UTF-8, whatever the platform's code page.
 
@@ -395,6 +483,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _position(args)
     if args.command == "log-summary":
         return _log_summary(args.scenario, args.platform)
+    if args.command == "profile":
+        return _profile(args)
     if args.command == "pattern":
         return _pattern(args)
     if args.command == "run":
