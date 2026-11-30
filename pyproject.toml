@@ -21,13 +21,17 @@ classifiers = [
 # docs/decisions/0007-datums-and-geoid-grids.md (pyproj, Stage 2); SciPy (Stage 3) is
 # named in design doc section 15 and recorded in docs/decisions/0009-antenna-mounting-frame.md;
 # pyarrow (Stage 6, Parquet results) is named in design doc section 15 and recorded in
-# docs/decisions/0013-run-folder-and-link-budget.md.
+# docs/decisions/0013-run-folder-and-link-budget.md; rasterio and pyogrio (Stage 8, DEM and
+# vector reading through bundled GDAL wheels) are named in design doc section 15 and recorded in
+# docs/decisions/0017-terrain-composite-and-gdal.md.
 dependencies = [
     "numpy>=2.0",
     "pyarrow>=17",
     "pydantic>=2.7,<3",
+    "pyogrio>=0.10",
     "pyproj>=3.6",
     "PyYAML>=6.0",
+    "rasterio>=1.4",
     "scipy>=1.11",
 ]
 
@@ -84,3 +88,10 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "PTH", "RUF", "N"]
 python_version = "3.12"
 strict = true
 warn_unreachable = true
+
+# rasterio and pyogrio ship no type information (decision 0017). They are imported only inside
+# link_lyrebird.ingest.gis and the terrain readers, and their results are converted to typed
+# values at that boundary.
+[[tool.mypy.overrides]]
+module = ["rasterio", "rasterio.*", "pyogrio", "pyogrio.*"]
+ignore_missing_imports = true

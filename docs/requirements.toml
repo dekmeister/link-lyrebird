@@ -666,3 +666,99 @@ id = "CONV-14-12"
 section = "14"
 stage = 7
 text = "A wrapped reference implementation should match its own test vectors to within rounding"
+
+[[requirement]]
+id = "CONV-7.1-01"
+section = "7.1"
+stage = 8
+text = "DEMs are read through GDAL, with GeoTIFF as the reference format."
+
+[[requirement]]
+id = "CONV-7.1-02"
+section = "7.1"
+stage = 8
+text = "Each DEM declares its horizontal CRS, its vertical datum and whether it is a surface model (DSM, including canopy and roofs) or a bare-earth terrain model (DTM)."
+
+[[requirement]]
+id = "CONV-7.1-03"
+section = "7.1"
+stage = 8
+text = "Heights are sampled by bilinear interpolation."
+
+[[requirement]]
+id = "CONV-7.1-04"
+section = "7.1"
+stage = 8
+text = "A path that crosses nodata or leaves DEM coverage is an error for that time step. Missing terrain is never treated as zero height."
+
+[[requirement]]
+id = "CONV-7.2-01"
+section = "7.2"
+stage = 8
+text = "A profile is sampled along the WGS 84 geodesic between the two antennas' ground points, at a spacing no coarser than the DEM's native resolution."
+
+[[requirement]]
+id = "CONV-7.2-02"
+section = "7.2"
+stage = 8
+text = "Each profile point stores distance, ellipsoidal height and geoid undulation, so a model can be given either height reference."
+
+[[requirement]]
+id = "CONV-7.2-03"
+section = "7.2"
+stage = 8
+text = "Models that handle Earth curvature and refraction internally (P.528, ITM, P.452) receive the raw profile. Curvature is never applied twice."
+
+[[requirement]]
+id = "CONV-7.3-01"
+section = "7.3"
+stage = 8
+text = "The tool's own line-of-sight test uses an effective Earth radius of k times the true radius. The default k is 4/3 and is configurable per scenario."
+
+[[requirement]]
+id = "CONV-7.3-02"
+section = "7.3"
+stage = 8
+text = "Clearance is reported as a fraction of the first Fresnel zone radius at the worst obstacle"
+
+[[requirement]]
+id = "CONV-7.3-03"
+section = "7.3"
+stage = 8
+text = "Clearance below 0.6 F_1 is reported as obstructed for diffraction purposes."
+
+[[requirement]]
+id = "CONV-7.4-01"
+section = "7.4"
+stage = 8
+text = "Buildings are extruded footprints: a polygon plus a height above ground, or an absolute top height with a declared datum. Sources are GeoPackage or GeoJSON."
+
+[[requirement]]
+id = "CONV-7.4-02"
+section = "7.4"
+stage = 8
+text = "If the DEM is a surface model, buildings may already be in it. The scenario states whether building heights replace or add to the DEM inside each footprint."
+
+[[requirement]]
+id = "CONV-7.4-03"
+section = "7.4"
+stage = 8
+text = "Buildings are added to the path profile as opaque obstacles. Loss is computed by the diffraction methods of ITU-R P.526."
+
+[[requirement]]
+id = "CONV-10.4-08"
+section = "10.4"
+stage = 8
+text = "No excess is added while P.528 is in troposcatter mode; an obstructed step is then flagged. The additive model is allowed with P.528 only, and a clear path adds 0 dB."
+
+[[requirement]]
+id = "CONV-10.4-09"
+section = "10.4"
+stage = 8
+text = "ITU-R P.526-16 | Additive, terrain and building diffraction (section 4.5, general path) | 30 MHz upward (section 4); the text states no upper limit (decision 0019)"
+
+[[requirement]]
+id = "CONV-11.2-09"
+section = "11.2"
+stage = 8
+text = "With terrain, the limit comes from the ray moving past an obstacle by a fraction of the first Fresnel radius; Stage 8 implements it with a convergence test."

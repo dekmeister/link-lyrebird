@@ -20,6 +20,7 @@ from link_lyrebird.propagation.model import (
     PropagationModel,
 )
 from link_lyrebird.propagation.p525 import P525
+from link_lyrebird.propagation.p526 import P526Obstacles
 from link_lyrebird.propagation.p528 import P528
 
 
@@ -59,16 +60,11 @@ class PlannedModel:
         raise NotImplementedError(f"{self.id} is implemented in Stage {self.stage}")
 
 
-_PLANNED = (
-    # Design doc 10.3: P.526 is additive terrain and building diffraction; 10.4:
-    # v1's composite method is P.528 plus masking and P.526. The allowed primary
-    # is provisional until Stage 8 implements the model (decision 0014).
-    PlannedModel(
-        "itu_p526_obstacles", "additive", 8, frozenset({"itu_p528"}), "design doc 10.3, 10.4"
-    ),
-)
+# Planned models: none at present. Stage 9 adds ITM and two-ray.
+_PLANNED: tuple[PlannedModel, ...] = ()
 
-_MODELS: dict[str, PropagationModel] = {m.id: m for m in (P525(), P528(), *_PLANNED)}
+_BUILT_IN: tuple[PropagationModel, ...] = (P525(), P528(), P526Obstacles(), *_PLANNED)
+_MODELS: dict[str, PropagationModel] = {m.id: m for m in _BUILT_IN}
 
 
 class UnknownModelError(KeyError):

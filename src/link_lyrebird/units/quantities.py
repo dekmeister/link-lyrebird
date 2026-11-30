@@ -16,6 +16,7 @@ power         watt           ``W``, ``mW``, ``dBm``, ``dBW``
 gain          dBi            ``dBi``
 loss, ratio   dB             ``dB``
 temperature   kelvin         ``K``
+conductivity  S/m            ``S/m``, ``mS/m``
 ============  =============  =========================================
 
 Rules (decision 0006):
@@ -55,6 +56,7 @@ class Dimension(Enum):
     GAIN = "gain"
     LOSS = "loss"
     TEMPERATURE = "temperature"
+    CONDUCTIVITY = "conductivity"
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,8 @@ _UNITS: dict[Dimension, dict[str, _Unit]] = {
     Dimension.GAIN: {"dBi": _Unit("dBi", _identity)},
     Dimension.LOSS: {"dB": _Unit("dB", _identity)},
     Dimension.TEMPERATURE: {"K": _Unit("K", _identity)},
+    # Ground conductivity for ITU-R P.526 (decision 0019): siemens per metre.
+    Dimension.CONDUCTIVITY: {"S/m": _Unit("S/m", _identity), "mS/m": _Unit("S/m", _scale("0.001"))},
 }
 
 # Number: optional sign, digits with optional fraction (or a leading-dot

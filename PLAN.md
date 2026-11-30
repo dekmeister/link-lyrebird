@@ -21,7 +21,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 5 | Antenna patterns and polarisation | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including a frozen check for pattern files. Formats, two-cut method and polarisation conventions proposed in [0012](docs/decisions/0012-antenna-patterns-and-polarisation.md), awaiting owner review; HFSS FFD adapter wanted next (ISSUE-011) |
 | 6 | Headless vertical slice: free-space link budget, run folder, CLI | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen byte-for-byte run check (pyarrow bundled). Run-folder and link-budget details accepted in [0013](docs/decisions/0013-run-folder-and-link-budget.md) |
 | 7 | Propagation plugin framework and P.528 | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
-| 8 | Terrain, line of sight, diffraction and buildings | Not started |
+| 8 | Terrain, line of sight, diffraction and buildings | Gate passed locally on Linux (2026-11-30): full suite with `--require-reference`, lint, types, guards, verification matrix 121/121, executable built and all frozen checks pass, including the terrain profile and terrain run. Not merged: waiting for the push and a green CI run on Windows and Linux. Choices in [0017](docs/decisions/0017-terrain-composite-and-gdal.md) and [0019](docs/decisions/0019-stage-8-terrain-choices.md); P.528 heights open to review (ISSUE-012) |
 | 9 | Additional models: ITM and two-ray | Not started |
 | 10 | Scale and performance | Not started |
 | 11 | Exports and measured-data comparison | Not started |
@@ -425,10 +425,12 @@ comes from the reference implementation.
 - DEM reader (GDAL), CRS and vertical datum handling, DSM or DTM declaration.
 - Path profile extraction along the geodesic.
 - Line-of-sight test with k-factor; Fresnel clearance.
-- ITU-R P.526 diffraction (single knife edge first, then the multiple-edge
-  method selected from the Recommendation).
+- ITU-R P.526-16 diffraction: single knife edge (section 4.1, the oracle for
+  hand calculations) and the general-path method of section 4.5 with
+  section 3.2, as chosen in decision 0017.
 - Buildings as extruded footprints merged into profiles (replace or add rule).
-- Composite method: P.528 with masking and P.526, flagged as composite.
+- Composite method: P.528 plus the terrain excess over a sea-level smooth
+  Earth from P.526 section 4.5, flagged as composite (decision 0017).
 - The synthetic DEM generator fixture.
 - The terrain limit on the default analysis step (decision 0011), with k_nu
   taken from the text of P.526.
@@ -442,7 +444,20 @@ comes from the reference implementation.
 - `unit`: knife-edge loss at grazing incidence (nu = 0) is 6.02 dB (0.05 dB);
   further values match the Recommendation's formula or tabulated curve.
 - `construct`: a single synthetic ridge of known height between two antennas
-  gives the knife-edge loss computed by hand for that geometry.
+  gives the loss computed by hand for that geometry, following P.526
+  section 4.5 eqs 49 to 57 (which add a term to the knife-edge loss, so the
+  value is not J(nu); decision 0017). The section 4.1 value J(nu) is tested
+  separately.
+- `construct`: a DEM that is 0 m everywhere gives a composite result equal to
+  P.528, and a path clear of 0.6 of the first Fresnel radius adds 0 dB.
+- `property`: the terrain excess is never negative.
+- `construct`: a flat plateau compared with a sea-level flat case at the same
+  heights above ground; the largest difference is stated (decision 0017,
+  limit 2). Stated, and settled by decision 0019: with P.528 given heights
+  above the fitted surface the two agree exactly; the comparison of the
+  options is docs/composite-height-study.md (ISSUE-012 keeps it open).
+- `construct`: no terrain excess is added while P.528 is in troposcatter
+  mode, and an obstructed step is flagged (decision 0019).
 - `construct`: a building placed on a clear path produces the same loss as a
   ridge of identical height and position.
 - `unit`: a profile crossing nodata or leaving coverage is an error for that
@@ -641,7 +656,7 @@ Depends on the chosen visual direction from the design exploration.
 | ~~Internal power reference: dBW or dBm~~ Resolved: dBm ([0004](docs/decisions/0004-power-reference-dbm.md)) | Stage 1 |
 | Two-cut pattern reconstruction method. Placeholder `lyrebird-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
 | ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
-| Confirm the composite airborne-over-terrain method | Stage 8 |
+| ~~Confirm the composite airborne-over-terrain method~~ Resolved: option A, P.528 plus the P.526 section 4.5 terrain excess ([0017](docs/decisions/0017-terrain-composite-and-gdal.md)); P.528 gets heights above the profile's fitted surface and no excess is added in troposcatter ([0019](docs/decisions/0019-stage-8-terrain-choices.md)), open to review (ISSUE-012) | Stage 8 |
 | Terrain tile format and tool | Stage 12 |
 | Visual direction | Stage 13 |
 | ~~Freezing tool for the Windows executable~~ Resolved: PyInstaller ([0001](docs/decisions/0001-freezing-tool.md)) | Stage 0 |

@@ -35,6 +35,8 @@ EXPECTED: dict[str, tuple[Dimension, str, float]] = {
     "dBi": (Dimension.GAIN, "-3.5 dBi", -3.5),
     "dB": (Dimension.LOSS, "1.5 dB", 1.5),
     "K": (Dimension.TEMPERATURE, "290 K", 290.0),
+    "S/m": (Dimension.CONDUCTIVITY, "0.005 S/m", 0.005),
+    "mS/m": (Dimension.CONDUCTIVITY, "5 mS/m", 0.005),  # 5 x 0.001 S/m
 }
 
 # Units the design doc table lists that are not quantity strings.
@@ -66,7 +68,8 @@ def test_internal_units_match_design_doc_table() -> None:
     table = {row.suffix: row.internal_unit for row in units_table()}
     # The design doc spells units out; the code uses symbols.
     spelled = {"metre": "m", "second": "s", "hertz": "Hz", "radian": "rad", "watt": "W",
-               "kelvin": "K", "dBm": "dBm", "dBi": "dBi", "dB": "dB"}  # fmt: skip
+               "kelvin": "K", "dBm": "dBm", "dBi": "dBi", "dB": "dB",
+               "siemens per metre": "S/m"}  # fmt: skip
     expected = {
         "_m": Dimension.LENGTH,
         "_s": Dimension.DURATION,
@@ -77,6 +80,7 @@ def test_internal_units_match_design_doc_table() -> None:
         "_dbi": Dimension.GAIN,
         "_db": Dimension.LOSS,
         "_k": Dimension.TEMPERATURE,
+        "_s_per_m": Dimension.CONDUCTIVITY,
     }
     assert set(table) == set(expected)
     for suffix, dimension in expected.items():

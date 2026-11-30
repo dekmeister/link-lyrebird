@@ -50,6 +50,13 @@ def main() -> int:
             # core imports without it), which PyInstaller's analysis cannot see.
             "--hidden-import",
             "pyarrow.parquet",
+            # rasterio and pyogrio (decision 0017) bundle their own GDAL and PROJ in
+            # ``*.libs`` folders and carry gdal_data and proj_data next to the package;
+            # pyinstaller-hooks-contrib has no hook for either, so collect everything.
+            "--collect-all",
+            "rasterio",
+            "--collect-all",
+            "pyogrio",
             # The P.528 reference implementation (decision 0014), at the place
             # link_lyrebird.resources.native_library looks for it.
             "--add-binary",

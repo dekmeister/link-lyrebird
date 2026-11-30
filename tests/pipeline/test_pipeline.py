@@ -198,12 +198,12 @@ def test_worst_is_the_lowest_per_sample_sum_not_the_sum_of_minima(tmp_path: Path
     out = compute_run(scenario)
     # Rebuild the per-sample series from the same run's fast terms.
     from link_lyrebird.ingest import ingest_platform
-    from link_lyrebird.pipeline import _end, _radios, _timelines, _track
+    from link_lyrebird.pipeline import _end, _fast_step, _radios, _timelines, _track
     from link_lyrebird.pipeline import fast_terms as compute_fast
 
     logs = {"uav1": ingest_platform(scenario, "uav1")}
     epoch = 0
-    timelines = _timelines(scenario, logs, epoch)
+    timelines = _timelines(scenario, _fast_step(scenario, logs), epoch)
     doc = scenario.document
     tracks = {p.id: _track(scenario, p, logs, timelines) for p in doc.platforms}
     patterns: dict[str, object] = {}

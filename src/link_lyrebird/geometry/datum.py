@@ -168,6 +168,35 @@ class HorizontalTransform:
             np.asarray(z, dtype=np.float64),
         )
 
+    def inverse(
+        self, lat_rad: npt.ArrayLike, lon_rad: npt.ArrayLike
+    ) -> tuple[FloatArray, FloatArray]:
+        """Internal-frame latitude and longitude back to the source CRS (radians).
+
+        Used to look up data held in the source CRS, such as a DEM. Heights
+        are not transformed: the horizontal result does not depend on them to
+        within the transformation's accuracy (see :meth:`transform`).
+        """
+        lat, lon = np.broadcast_arrays(
+            np.asarray(lat_rad, dtype=np.float64), np.asarray(lon_rad, dtype=np.float64)
+        )
+        if self._transformer is None:
+            return lat.copy(), lon.copy()
+        try:
+            x, y, _ = self._transformer.transform(
+                np.degrees(lon),
+                np.degrees(lat),
+                np.zeros_like(lat),
+                direction=pyproj.enums.TransformDirection.INVERSE,
+                errcheck=True,
+            )
+        except ProjError as exc:
+            raise DatumError(f"transformation to {self.source_crs} failed: {exc}") from exc
+        return (
+            np.radians(np.asarray(y, dtype=np.float64)),
+            np.radians(np.asarray(x, dtype=np.float64)),
+        )
+
 
 def resolve_horizontal(code: str) -> HorizontalTransform:
     """Choose how coordinates in CRS ``code`` reach the internal frame.
