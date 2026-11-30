@@ -71,6 +71,7 @@ All internal values are SI in float64, and all logarithmic values name their ref
 | Gain | dBi | `_dbi` | dBi |
 | Loss, ratio | dB | `_db` | dB |
 | Temperature | kelvin | `_k` | K |
+| Ground conductivity | siemens per metre | `_s_per_m` | S/m, mS/m |
 
 - Config values carry an explicit unit string (`1.35 GHz`, `25 W`). A bare number is a load error.
 - Losses are positive dB numbers. Gains are signed.
