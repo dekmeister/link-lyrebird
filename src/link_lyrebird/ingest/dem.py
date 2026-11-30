@@ -33,19 +33,16 @@ from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
-from pyproj import CRS, Transformer
-from pyproj.exceptions import CRSError, ProjError
 
 from link_lyrebird.geometry.datum import (
     ELLIPSOIDAL,
     WGS84_ELLIPSOIDAL,
     DatumError,
     GeoidGrid,
-    HorizontalTransform,
-    resolve_horizontal,
 )
 from link_lyrebird.geometry.ellipsoid import WGS84
 from link_lyrebird.ingest.gis import offline_env, require_local_path
+from link_lyrebird.ingest.source_crs import SourceCrs, SourceCrsError, source_crs
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -83,30 +80,22 @@ class DemReader:
         values: FloatArray,
         valid: npt.NDArray[np.bool_],
         inverse_affine: tuple[float, float, float, float, float, float],
-        horizontal: HorizontalTransform,
-        to_raster: Transformer | None,
+        crs: SourceCrs,
         geoid: GeoidGrid | None,
-        geographic_raster: bool,
     ) -> None:
         self.info = info
         self._values = values
         self._valid = valid
         self._inv = inverse_affine
-        self._horizontal = horizontal
-        self._to_raster = to_raster
+        self._crs = crs
         self._geoid = geoid
-        self._geographic = geographic_raster
+        self._geographic = crs.geographic
 
     def _raster_xy(self, lat_rad: FloatArray, lon_rad: FloatArray) -> tuple[FloatArray, FloatArray]:
-        lat_src, lon_src = self._horizontal.inverse(lat_rad, lon_rad)
-        lon_deg, lat_deg = np.degrees(lon_src), np.degrees(lat_src)
-        if self._to_raster is None:
-            return lon_deg, lat_deg
         try:
-            x, y = self._to_raster.transform(lon_deg, lat_deg, errcheck=True)
-        except ProjError as exc:
-            raise TerrainError(f"DEM {self.info.path}: cannot project a point: {exc}") from exc
-        return np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+            return self._crs.xy(lat_rad, lon_rad)
+        except SourceCrsError as exc:
+            raise TerrainError(f"DEM {self.info.path}: {exc}") from exc
 
     def native_height_m(self, lat_rad: npt.ArrayLike, lon_rad: npt.ArrayLike) -> FloatArray:
         """The DEM's own height value (its declared datum) at each point; NaN where missing."""
@@ -219,31 +208,10 @@ def open_dem(
     if transform.b != 0.0 or transform.d != 0.0 or not transform.a > 0 or not transform.e < 0:
         raise TerrainError(f"DEM {local}: the raster is rotated or not north-up; warp it first")
     try:
-        crs = CRS.from_wkt(wkt)
-    except CRSError as exc:
-        raise TerrainError(f"DEM {local}: its CRS is not understood: {exc}") from exc
-    if crs.is_compound or crs.is_vertical:
-        raise TerrainError(
-            f"DEM {local}: a compound or vertical CRS is not accepted; the vertical datum is "
-            "declared in the scenario (dem.vertical_datum)"
-        )
-    geodetic = crs.geodetic_crs
-    if geodetic is None:
-        raise TerrainError(f"DEM {local}: its CRS has no geodetic datum")
-    try:
-        # An authority code keeps the datum's identifier, which WKT export can drop.
-        authority = geodetic.to_authority()
-        code = ":".join(authority) if authority else geodetic.to_wkt()
-        horizontal = resolve_horizontal(code)
-    except DatumError as exc:
+        crs = source_crs(wkt)
+    except SourceCrsError as exc:
         raise TerrainError(f"DEM {local}: {exc}") from exc
-    geographic = crs.is_geographic
-    to_raster: Transformer | None = None
-    if not geographic:
-        units = {axis.unit_name for axis in crs.axis_info}
-        if units != {"metre"}:
-            raise TerrainError(f"DEM {local}: projected CRS units are {sorted(units)}, not metres")
-        to_raster = Transformer.from_crs(geodetic, crs, always_xy=True)
+    horizontal = crs.horizontal
     valid = ~np.isnan(band)
     if nodata is not None and not math.isnan(nodata):
         valid &= band != nodata
@@ -264,7 +232,7 @@ def open_dem(
     inv = ~transform
     info = DemInfo(
         path=local,
-        crs=crs.to_string(),
+        crs=crs.describe(),
         crs_name=crs.name,
         vertical_datum=vertical_datum,
         kind=kind,
@@ -279,8 +247,6 @@ def open_dem(
         band,
         valid,
         (inv.a, inv.b, inv.c, inv.d, inv.e, inv.f),
-        horizontal,
-        to_raster,
+        crs,
         geoid,
-        geographic,
     )

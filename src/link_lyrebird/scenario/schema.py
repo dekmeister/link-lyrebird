@@ -80,6 +80,7 @@ PowerLevel_dbm = Annotated[float, _quantity(Dimension.POWER_LEVEL)]
 Gain_dbi = Annotated[float, _quantity(Dimension.GAIN)]
 Ratio_db = Annotated[float, _quantity(Dimension.LOSS)]
 Temperature_k = Annotated[float, _quantity(Dimension.TEMPERATURE)]
+Conductivity_s_per_m = Annotated[float, _quantity(Dimension.CONDUCTIVITY)]
 Identifier = Annotated[str, Field(pattern=_IDENTIFIER.pattern)]
 # A horizontal CRS as "AUTHORITY:CODE", for example "EPSG:4283". Whether PROJ
 # knows it and can use it is checked by the loader (decision 0007).
@@ -199,7 +200,11 @@ class Dem(_Model):
 
 
 class Buildings(_Model):
+    """Building footprints (design doc 7.4; merge rules in decision 0019)."""
+
     path: ScenarioPath
+    height_attribute: Annotated[str, Field(min_length=1)]
+    """The feature attribute holding each building's height, in metres."""
     height: Literal["above_ground", "absolute"]
     height_datum: DatumName | None = None
     dem_rule: Literal["replace", "add"]
@@ -210,6 +215,11 @@ class Buildings(_Model):
             raise ValueError("absolute building heights need a height_datum (there is no default)")
         if self.height == "above_ground" and self.height_datum is not None:
             raise ValueError("height_datum applies only to absolute building heights")
+        if self.height == "absolute" and self.dem_rule == "add":
+            raise ValueError(
+                "absolute building heights replace the DEM; dem_rule 'add' needs heights "
+                "above ground (decision 0019)"
+            )
         return self
 
 
@@ -475,6 +485,26 @@ class ModelSelection(_Model):
     """Linear polarisation the model assumes for ground effects (ITU-R P.528: T_pol)."""
     msl_datum: DatumName | None = None
     """Vertical datum, named in environment.geoid_grids, giving heights above mean sea level."""
+    ground_permittivity: float | None = None
+    """Effective relative permittivity of the ground (ITU-R P.526 eq. 11a; decision 0019)."""
+    ground_conductivity_s_per_m: Annotated[
+        Conductivity_s_per_m | None, Field(alias="ground_conductivity")
+    ] = None
+    """Effective conductivity of the ground, S/m (ITU-R P.526 eq. 11a; decision 0019)."""
+
+    @field_validator("ground_permittivity")
+    @classmethod
+    def _permittivity_range(cls, value: float | None) -> float | None:
+        if value is not None and not value >= 1.0:
+            raise ValueError(f"ground_permittivity must be at least 1, got {value}")
+        return value
+
+    @field_validator("ground_conductivity_s_per_m")
+    @classmethod
+    def _conductivity_range(cls, value: float | None) -> float | None:
+        if value is not None and value < 0.0:
+            raise ValueError(f"ground_conductivity must not be negative, got {value} S/m")
+        return value
 
     @field_validator("time_percent")
     @classmethod

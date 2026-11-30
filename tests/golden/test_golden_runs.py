@@ -13,7 +13,7 @@ Columns added to the results after a golden file was recorded are not part
 of it. The golden file's own columns must still match exactly, and each
 added column must be listed in ADDED_SINCE with the value it must take for
 this scenario. Stage 7 added the slow-model columns, which are empty for a
-free-space-only run.
+free-space-only run, and Stage 8 the terrain columns, likewise empty.
 """
 
 from __future__ import annotations
@@ -39,6 +39,10 @@ ADDED_SINCE = {
     "model_distance_m": "",
     "model_tx_height_m": "",
     "model_rx_height_m": "",
+    # Stage 8 (decisions 0017, 0019): terrain columns, also empty without terrain.
+    "additive_loss_db": "",
+    "clearance_m": "",
+    "fresnel_radius_m": "",
     "propagation_mode": "",
 }
 

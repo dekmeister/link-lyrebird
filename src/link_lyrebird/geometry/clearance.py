@@ -77,6 +77,8 @@ class Clearance:
     worst_distance_m: float
     """Distance of the worst obstacle from the transmit end."""
     worst_clearance_m: float
+    worst_fresnel_radius_m: float
+    """F1 at the worst obstacle."""
 
     @property
     def obstructed(self) -> bool:
@@ -102,15 +104,17 @@ def clearance(
     d = float(distance_m[-1])
     x = distance_m[1:-1]
     if x.size == 0 or not d > 0:
-        return Clearance(True, math.nan, math.nan, math.nan)
+        return Clearance(True, math.nan, math.nan, math.nan, math.nan)
     bulge = x * (d - x) / (2.0 * effective_radius)
     ray = tx_height_m + (rx_height_m - tx_height_m) * x / d
     clear = ray - (height_m[1:-1] + bulge)
-    fraction = clear / first_fresnel_radius_m(frequency_hz, x, d - x)
+    f1 = first_fresnel_radius_m(frequency_hz, x, d - x)
+    fraction = clear / f1
     worst = int(np.argmin(fraction))
     return Clearance(
         line_of_sight=bool(np.all(clear > 0.0)),
         worst_fraction=float(fraction[worst]),
         worst_distance_m=float(x[worst]),
         worst_clearance_m=float(clear[worst]),
+        worst_fresnel_radius_m=float(f1[worst]),
     )

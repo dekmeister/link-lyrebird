@@ -19,7 +19,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
+
+if TYPE_CHECKING:
+    from link_lyrebird.geometry.profile import Profile
 
 Kind = Literal["primary", "additive"]
 
@@ -101,7 +104,14 @@ class PathInputs:
       points (design doc 4.1).
     - ``heights_m``: the two antenna heights in the height reference the
       model asks for (``height_reference``), tx first.
-    - ``time_percent``, ``polarisation``: from the model selection.
+    - ``time_percent``, ``polarisation``, ``ground_permittivity``,
+      ``ground_conductivity_s_per_m``: from the model selection.
+    - ``profile``: for a model with ``needs_profile``, the raw terrain profile
+      between the antennas' ground points (design doc 7.2), with the geoid of
+      the selection's ``msl_datum`` attached for an MSL model. Never curved
+      for a model that handles curvature itself.
+    - ``effective_radius_m``: k R1 from the scenario's k-factor (design doc
+      7.3; decision 0019), for models that take it.
     """
 
     frequency_hz: float
@@ -110,6 +120,10 @@ class PathInputs:
     heights_m: tuple[float, float]
     time_percent: float | None = None
     polarisation: str | None = None
+    ground_permittivity: float | None = None
+    ground_conductivity_s_per_m: float | None = None
+    profile: Profile | None = None
+    effective_radius_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -125,6 +139,9 @@ class ModelResult:
     components_db: dict[str, float] = field(default_factory=dict)
     mode: str | None = None
     flags: frozenset[str] = frozenset()
+    diagnostics: dict[str, float] = field(default_factory=dict)
+    """Dimensionless values the model reports (for example a clearance fraction);
+    each name says what it is, and none is in dB."""
 
 
 @dataclass(frozen=True)

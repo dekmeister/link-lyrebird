@@ -108,10 +108,21 @@ def test_models_declare_standard_envelope_and_needs() -> None:
     assert not p528.needs_profile and p528.height_reference == "msl"
     assert p528.envelope.frequency_hz == Range(100e6, 30e9)
     assert p528.parameters.required == {"polarisation", "msl_datum"}
-    planned = get_model("itu_p526_obstacles")
-    assert isinstance(planned, PlannedModel) and planned.stage == 8
-    with pytest.raises(NotImplementedError):
-        planned.evaluate(path())
+    # P.526 (Stage 8, decision 0017): additive, with P.528 only, needs a raw profile, and
+    # declares the 30 MHz lower bound from P.526-16 section 4.
+    p526 = get_model("itu_p526_obstacles")
+    assert not isinstance(p526, PlannedModel)
+    assert p526.standard.startswith("ITU-R P.526-16")
+    assert p526.kind == "additive" and p526.slow and p526.needs_profile
+    assert p526.handles_curvature and p526.height_reference == "msl"
+    assert p526.allowed_primaries == {"itu_p528"}
+    assert p526.envelope.frequency_hz == Range(30e6, math.inf)
+    assert p526.parameters.required == {
+        "polarisation",
+        "msl_datum",
+        "ground_permittivity",
+        "ground_conductivity",
+    }
 
 
 class _Additive:

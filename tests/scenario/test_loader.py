@@ -161,7 +161,9 @@ def test_defaults_apply_only_where_the_design_doc_states_them(
     # link uses free space here.
     no_env = no_env.replace(
         "primary: {model: itu_p528, time_percent: 50, polarisation: vertical, msl_datum: EGM2008}\n"
-        "      additional: [{model: itu_p526_obstacles}]",
+        "      additional:\n"
+        "        - {model: itu_p526_obstacles, polarisation: vertical, msl_datum: EGM2008,\n"
+        "           ground_permittivity: 15, ground_conductivity: 5 mS/m}",
         "primary: {model: itu_p525}",
     )
     env = load_scenario(write_scenario(no_env, "no-env.yaml")).document.environment

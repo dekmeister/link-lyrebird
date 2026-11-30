@@ -726,3 +726,21 @@ id = "CONV-7.3-03"
 section = "7.3"
 stage = 8
 text = "Clearance below 0.6 F_1 is reported as obstructed for diffraction purposes."
+
+[[requirement]]
+id = "CONV-7.4-01"
+section = "7.4"
+stage = 8
+text = "Buildings are extruded footprints: a polygon plus a height above ground, or an absolute top height with a declared datum. Sources are GeoPackage or GeoJSON."
+
+[[requirement]]
+id = "CONV-7.4-02"
+section = "7.4"
+stage = 8
+text = "If the DEM is a surface model, buildings may already be in it. The scenario states whether building heights replace or add to the DEM inside each footprint."
+
+[[requirement]]
+id = "CONV-7.4-03"
+section = "7.4"
+stage = 8
+text = "Buildings are added to the path profile as opaque obstacles. Loss is computed by the diffraction methods of ITU-R P.526."

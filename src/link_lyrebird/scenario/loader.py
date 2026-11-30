@@ -242,12 +242,20 @@ def _consistency_issues(doc: ScenarioDocument, yaml_doc: YamlDocument) -> Iterab
         yield from _model_issues(index, link, doc, issue)
 
 
+# Model-selection keys as written in the scenario -> the ModelSelection field holding them.
+_SELECTION_KEYS = {
+    "time_percent": "time_percent",
+    "polarisation": "polarisation",
+    "msl_datum": "msl_datum",
+    "ground_permittivity": "ground_permittivity",
+    "ground_conductivity": "ground_conductivity_s_per_m",
+}
+
+
 def _given(selection: ModelSelection) -> frozenset[str]:
     """The keys of a model selection that were given, besides ``model``."""
     return frozenset(
-        name
-        for name in ("time_percent", "polarisation", "msl_datum")
-        if getattr(selection, name) is not None
+        key for key, field in _SELECTION_KEYS.items() if getattr(selection, field) is not None
     )
 
 
@@ -267,7 +275,24 @@ def _model_issues(index: int, link: Link, doc: ScenarioDocument, issue: Any) -> 
             else ("links", index, "propagation", "additional", which)
         )
         yield issue(path, message)
+    from link_lyrebird.propagation.registry import UnknownModelError, get_model
+
     for which, selection in [(None, propagation.primary), *enumerate(propagation.additional)]:
+        try:
+            needs_profile = get_model(selection.model).needs_profile
+        except UnknownModelError:
+            needs_profile = False  # reported above
+        if needs_profile and doc.environment.dem is None:
+            path = (
+                ("links", index, "propagation", "primary")
+                if which is None
+                else ("links", index, "propagation", "additional", which)
+            )
+            yield issue(
+                path,
+                f"{selection.model!r} needs a terrain profile; add environment.dem "
+                "(design doc 7.1)",
+            )
         datum = selection.msl_datum
         if datum is not None and datum not in doc.environment.geoid_grids:
             path = (

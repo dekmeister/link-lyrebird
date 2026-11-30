@@ -27,9 +27,13 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
+
+from link_lyrebird.geometry.clearance import clearance
+from link_lyrebird.propagation.model import Envelope, ModelResult, Parameters, PathInputs, Range
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -405,3 +409,127 @@ def general_path_loss(
     )  # eqs 65a, 65b
     loss = actual.loss_db + max(l_sph - smooth.loss_db, 0.0)  # eq. 66
     return GeneralPath(loss, actual, smooth, l_sph, hts_eff, hrs_eff)
+
+
+# --------------------------------------------------------------------------
+# The composite additive model (decision 0017)
+# --------------------------------------------------------------------------
+
+MODEL_ID = "itu_p526_obstacles"
+IMPLEMENTATION = "link-lyrebird, implemented from the text of ITU-R P.526-16 (decision 0017)"
+MAX_DIFFRACTION_ANGLE_RAD = 0.2
+"""Section 4.1: the angle of diffraction "is assumed to be less than about 0.2 rad"."""
+
+
+class P526Obstacles:
+    """Terrain and building excess over a smooth sea-level Earth (decision 0017, option A).
+
+    A_terrain = max(L_526(actual profile) - L_526(sea-level profile), 0), each
+    L_526 by section 4.5 (eq. 66) with the same terminal heights above sea
+    level, frequency, effective Earth radius and ground. The sea-level profile
+    has every height 0 m, which is the smooth Earth that P.528 assumes, so the
+    curvature P.528 already contains is not counted twice. Allowed with P.528
+    only.
+
+    Flags (prefixed with the model identifier by the pipeline):
+
+    - ``composite``: every result; the combination is not a standard model.
+    - ``terrain_missing``: the profile crosses nodata or leaves the DEM; the
+      result is NaN (design doc 7.1).
+    - ``obstructed``: clearance below 0.6 F1 at the worst obstacle (design
+      doc 7.3), from the tool's own line-of-sight test.
+    - ``diffraction_angle_large``: the Bullington point's angle of diffraction
+      exceeds about 0.2 rad (section 4.1), so the knife-edge geometry is
+      outside its stated assumption (decision 0017, limit 3).
+
+    Envelope: 30 MHz upward (section 4: "mainly to VHF and shorter waves
+    (f > 30 MHz)"; section 3.2 needs 10 MHz and above). The text read states no
+    upper frequency, height or distance limit, so none is declared.
+    """
+
+    id = MODEL_ID
+    standard = STANDARD
+    kind: Literal["primary", "additive"] = "additive"
+    needs_profile = True
+    handles_curvature = True
+    """Eqs 49 to 55 add 500 C_e d_i (d - d_i) themselves; the profile must be raw."""
+    height_reference: Literal["ellipsoidal", "msl"] = "msl"
+    slow = True
+    allowed_primaries = frozenset({"itu_p528"})
+
+    def __init__(self) -> None:
+        self.envelope = Envelope(
+            source="ITU-R P.526-16 section 4 (f > 30 MHz) and section 3.2 (10 MHz and above)",
+            frequency_hz=Range(30e6, math.inf),
+        )
+        self.parameters = Parameters(
+            required=frozenset(
+                {"polarisation", "msl_datum", "ground_permittivity", "ground_conductivity"}
+            )
+        )
+
+    @property
+    def implementation(self) -> str:
+        return IMPLEMENTATION
+
+    def evaluate(self, path: PathInputs) -> ModelResult:
+        flags = {"composite"}
+        profile = path.profile
+        if profile is None or path.effective_radius_m is None:
+            raise ValueError(f"{MODEL_ID} needs a profile and an effective Earth radius")
+        if not profile.complete:
+            return ModelResult(math.nan, flags=frozenset(flags | {"terrain_missing"}))
+        assert path.polarisation is not None
+        assert path.ground_permittivity is not None
+        assert path.ground_conductivity_s_per_m is not None
+        ground = Ground(
+            path.ground_permittivity, path.ground_conductivity_s_per_m, path.polarisation
+        )
+        hts, hrs = path.heights_m
+        ae, f = path.effective_radius_m, path.frequency_hz
+        heights = profile.msl_m
+        actual = general_path_loss(profile.distance_m, heights, hts, hrs, ae, f, ground)
+        reference = general_path_loss(
+            profile.distance_m, np.zeros_like(heights), hts, hrs, ae, f, ground
+        )
+        excess = max(actual.loss_db - reference.loss_db, 0.0)
+        clear = clearance(profile.distance_m, heights, hts, hrs, f, ae)
+        if clear.obstructed:
+            flags.add("obstructed")
+        bull = actual.actual
+        theta = _diffraction_angle_rad(profile.distance_m, heights, hts, hrs, ae)
+        if theta > MAX_DIFFRACTION_ANGLE_RAD:
+            flags.add("diffraction_angle_large")
+        components = {"p526_actual_db": actual.loss_db, "p526_reference_db": reference.loss_db}
+        diagnostics = {
+            "bullington_nu": bull.nu,
+            "clearance_fraction": clear.worst_fraction,
+            "clearance_m": clear.worst_clearance_m,
+            "fresnel_radius_m": clear.worst_fresnel_radius_m,
+            "diffraction_angle_rad": theta,
+        }
+        return ModelResult(
+            excess, components_db=components, flags=frozenset(flags), diagnostics=diagnostics
+        )
+
+
+def _diffraction_angle_rad(
+    distance_m: FloatArray, height_m: FloatArray, hts_m: float, hrs_m: float, ae_m: float
+) -> float:
+    """Angle of diffraction at the Bullington point, radians (small angles).
+
+    In the frame of section 4.5.1 (slopes in m/km relative to the sea-level
+    baseline), the transmitter's horizon ray is y = h_ts + S_tim x (eq. 49) and
+    the receiver's is y = h_rs + S_rim (d - x) (eq. 53), whose slope is -S_rim.
+    The deflection between them is (S_tim + S_rim) / 1000 rad. On a
+    line-of-sight path (S_tim < S_tr) it is not positive.
+    """
+    d_i = distance_m / 1000.0
+    d = float(d_i[-1])
+    di, hi = d_i[1:-1], height_m[1:-1]
+    if di.size == 0:
+        return -math.inf
+    bulged = hi + 500.0 * di * (d - di) / (ae_m / 1000.0)
+    s_tim = float(np.max((bulged - hts_m) / di))
+    s_rim = float(np.max((bulged - hrs_m) / (d - di)))
+    return (s_tim + s_rim) / 1000.0

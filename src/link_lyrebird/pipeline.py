@@ -29,7 +29,7 @@ import json
 import math
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -56,7 +56,9 @@ from link_lyrebird.geometry import (
     look_angles,
     position_converter,
 )
+from link_lyrebird.geometry.profile import Profile
 from link_lyrebird.ingest import IngestError, Trajectory, ingest_trajectory, scenario_leap_seconds
+from link_lyrebird.ingest.dem import TerrainError
 from link_lyrebird.ingest.patterns import load_pattern
 from link_lyrebird.linkbudget import NoiseModel, Radios, margin_db, received_power_dbm, snr_db
 from link_lyrebird.propagation import p525
@@ -70,6 +72,7 @@ from link_lyrebird.propagation.registry import PlannedModel, get_model
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 from link_lyrebird.scenario import Scenario
 from link_lyrebird.scenario.schema import Antenna, Link, ModelSelection, Platform
+from link_lyrebird.terrain import Terrain, open_terrain
 from link_lyrebird.timeline import resample_attitudes, resample_positions
 from link_lyrebird.timeline.grid import timeline, window_bounds
 from link_lyrebird.timeline.leapseconds import LeapSecondError, LeapSecondTable
@@ -214,7 +217,17 @@ def _ingest(
     return logs
 
 
-def _timelines(scenario: Scenario, logs: dict[str, Trajectory], epoch_gps_ns: int) -> Timelines:
+@dataclass(frozen=True)
+class FastStep:
+    step_s: float
+    source: str
+    median_intervals_s: dict[str, float]
+    start_s: float
+    end_s: float
+
+
+def _fast_step(scenario: Scenario, logs: dict[str, Trajectory]) -> FastStep:
+    """The fast step and the logs' common span (decision 0010)."""
     info = scenario.document.scenario
     if not logs:
         raise RunError(
@@ -243,11 +256,37 @@ def _timelines(scenario: Scenario, logs: dict[str, Trajectory], epoch_gps_ns: in
             else "scenario fast_step, raised to the slowest log's median sample interval "
             "(decision 0010)"
         )
+    return FastStep(
+        fast_step,
+        fast_source,
+        medians,
+        min(a for a, _ in spans),
+        max(b for _, b in spans),
+    )
+
+
+def _timelines(
+    scenario: Scenario,
+    fast: FastStep,
+    epoch_gps_ns: int,
+    default_analysis: tuple[float, str] | None = None,
+) -> Timelines:
+    """Fast and analysis timelines (decisions 0010, 0011).
+
+    ``default_analysis`` is the analysis step and its source to use when the
+    scenario gives none (the terrain limit); without it the default is the fast
+    step, which is right with free space only.
+    """
+    info = scenario.document.scenario
+    fast_step = fast.step_s
     if info.analysis_step_s is None:
-        analysis_step = fast_step
-        analysis_source = (
-            "default: the fast step; with free space only there is no slow term (decision 0011)"
-        )
+        if default_analysis is None:
+            analysis_step = fast_step
+            analysis_source = (
+                "default: the fast step; with free space only there is no slow term (decision 0011)"
+            )
+        else:
+            analysis_step, analysis_source = default_analysis
     else:
         if info.analysis_step_s < fast_step:
             raise RunError(
@@ -256,8 +295,7 @@ def _timelines(scenario: Scenario, logs: dict[str, Trajectory], epoch_gps_ns: in
             )
         analysis_step = info.analysis_step_s
         analysis_source = "scenario analysis_step"
-    start = min(a for a, _ in spans)
-    end = max(b for _, b in spans)
+    start, end = fast.start_s, fast.end_s
     analysis_t = timeline(start, end, analysis_step)
     if analysis_t.size == 0:
         raise RunError(
@@ -271,10 +309,10 @@ def _timelines(scenario: Scenario, logs: dict[str, Trajectory], epoch_gps_ns: in
         epoch_gps_ns=epoch_gps_ns,
         gap_limit_s=info.gap_limit_s,
         fast_step_s=fast_step,
-        fast_step_source=fast_source,
+        fast_step_source=fast.source,
         analysis_step_s=analysis_step,
         analysis_step_source=analysis_source,
-        median_intervals_s=medians,
+        median_intervals_s=fast.median_intervals_s,
         fast_t_s=fast_t,
         analysis_t_s=analysis_t,
     )
@@ -497,6 +535,9 @@ class SlowTerms:
     distance_m: FloatArray
     tx_height_m: FloatArray
     rx_height_m: FloatArray
+    additive_loss_db: FloatArray
+    clearance_m: FloatArray
+    fresnel_radius_m: FloatArray
     mode: list[str | None]
     flags: list[set[str]]
 
@@ -532,15 +573,19 @@ def slow_terms(
     analysis_t_s: FloatArray,
     geoid_grids: dict[str, Path],
     strict: bool,
+    terrain: Terrain | None = None,
 ) -> SlowTerms | None:
     """Evaluate the slow models once per analysis step, at its centre (design doc 11.2 step 5).
 
     Each model gets the straight-line range, the WGS 84 geodesic distance
     between the antennas' ground points and the antenna heights in the
     reference it asks for (ellipsoidal, or above mean sea level through the
-    selection's geoid grid). Out-of-envelope calls are flagged with the
-    model's identifier, or refused in strict mode. Returns None if the link
-    has no slow model.
+    selection's geoid grid). A model that needs a profile also gets the raw
+    profile between the antennas' ground points (design doc 7.2), with the
+    selection's geoid attached for an MSL model, or curved with k R1 for a
+    model that does not handle curvature, and the effective Earth radius.
+    Out-of-envelope calls are flagged with the model's identifier, or refused
+    in strict mode. Returns None if the link has no slow model.
     """
     if not any(s.model.slow for s in models):
         return None
@@ -550,7 +595,18 @@ def slow_terms(
         return np.full(n, np.nan)
 
     out = SlowTerms(
-        nan(), nan(), nan(), nan(), nan(), nan(), nan(), [None] * n, [set() for _ in range(n)]
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        nan(),
+        [None] * n,
+        [set() for _ in range(n)],
     )
     idx, tx_ant, rx_ant = _antennas_at(tx, rx, tx_track, rx_track)
     present = set(idx.tolist())
@@ -580,7 +636,38 @@ def slow_terms(
         except DatumError as exc:
             raise RunError(f"link {link.id!r}: {selected.model.id}: {exc}") from exc
 
+    profiles: dict[int, Profile] = {}
+
+    def raw_profile(j: int) -> Profile:
+        if j not in profiles:
+            assert terrain is not None  # the loader requires a DEM for profile models
+            try:
+                profiles[j] = terrain.profile(
+                    float(tx_lat[j]), float(tx_lon[j]), float(rx_lat[j]), float(rx_lon[j])
+                )
+            except TerrainError as exc:
+                raise RunError(f"link {link.id!r}, t = {analysis_t_s[idx[j]]} s: {exc}") from exc
+        return profiles[j]
+
+    def model_profile(selected: Selected, j: int) -> Profile | None:
+        model = selected.model
+        if not model.needs_profile:
+            return None
+        profile = raw_profile(j)
+        if not model.handles_curvature:
+            assert terrain is not None
+            profile = replace(profile, height_m=profile.curved(terrain.effective_radius_m))
+        if model.height_reference == "msl" and profile.complete:
+            datum = selected.selection.msl_datum
+            assert datum is not None
+            try:
+                profile = profile.with_geoid(GeoidGrid(geoid_grids[datum], datum))
+            except DatumError as exc:
+                raise RunError(f"link {link.id!r}: {model.id}: {exc}") from exc
+        return profile
+
     total = np.array(fsl, dtype=np.float64)  # free space unless a slow primary replaces it
+    additive = np.zeros(idx.size)
     for position, selected in enumerate(models):
         model = selected.model
         if not model.slow:
@@ -596,6 +683,10 @@ def slow_terms(
                 heights_m=(float(h_tx[j]), float(h_rx[j])),
                 time_percent=_time_percent(selected),
                 polarisation=selected.selection.polarisation,
+                ground_permittivity=selected.selection.ground_permittivity,
+                ground_conductivity_s_per_m=selected.selection.ground_conductivity_s_per_m,
+                profile=model_profile(selected, j),
+                effective_radius_m=None if terrain is None else terrain.effective_radius_m,
             )
             try:
                 flags = check_envelope(model, path, strict)
@@ -614,9 +705,175 @@ def slow_terms(
                 )
             else:
                 total[j] = total[j] + result.loss_db
+                additive[j] = additive[j] + result.loss_db
+            if "clearance_m" in result.diagnostics:
+                out.clearance_m[k] = result.diagnostics["clearance_m"]
+                out.fresnel_radius_m[k] = result.diagnostics["fresnel_radius_m"]
     out.loss_db[idx] = total
     out.excess_db[idx] = total - fsl
+    if len(models) > 1:
+        out.additive_loss_db[idx] = additive
     return out
+
+
+TERRAIN_STEP_TOLERANCE_DB = 0.5
+"""epsilon of decision 0011: the largest error allowed in a slow term within a step."""
+MAX_STEP_PROBES = 5000
+"""At most this many probe instants per link for the terrain step limit (decision 0019)."""
+
+
+@dataclass(frozen=True)
+class StepProbe:
+    """The binding probe of the terrain analysis-step limit (decision 0011)."""
+
+    link_id: str
+    time_s: float
+    step_s: float
+    fresnel_radius_m: float
+    obstacle_distance_m: float
+    path_length_m: float
+    height_rate_m_s: float
+    terrain_slope: float
+    clearance_fraction: float
+
+    def describe(self) -> dict[str, object]:
+        return {
+            "link_id": self.link_id,
+            "time_s": self.time_s,
+            "limit_s": self.step_s,
+            "fresnel_radius_m": self.fresnel_radius_m,
+            "obstacle_distance_m": self.obstacle_distance_m,
+            "path_length_m": self.path_length_m,
+            "height_rate_m_s": self.height_rate_m_s,
+            "terrain_slope": self.terrain_slope,
+            "clearance_fraction": self.clearance_fraction,
+        }
+
+
+def _local_axes(lat: float, lon: float) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """North, east and up unit vectors in ECEF at a geodetic position (radians)."""
+    sl, cl, so, co = math.sin(lat), math.cos(lat), math.sin(lon), math.cos(lon)
+    north = np.array([-sl * co, -sl * so, cl])
+    east = np.array([-so, co, 0.0])
+    up = np.array([cl * co, cl * so, sl])
+    return north, east, up
+
+
+def terrain_step_limit(
+    link: Link,
+    tx: End,
+    rx: End,
+    tx_track: Track,
+    rx_track: Track,
+    times_s: FloatArray,
+    terrain: Terrain,
+) -> StepProbe | None:
+    """The terrain limit on the analysis step for one link (decision 0011; decision 0019).
+
+    At probe instants (the fast times, thinned evenly to at most
+    MAX_STEP_PROBES), wherever the tool's own clearance test finds the worst
+    obstacle below 0.6 F1 (diffraction can be non-zero there):
+
+        dt <= 2 eps F1 / (sqrt(2) k_nu hdot),
+        hdot = (d2 / d) m_tx + (d1 / d) m_rx,
+        m = |v_up| + theta_el |v_along| + s |v_across|
+
+    with eps = 0.5 dB, k_nu = 20 / ln 10 dB per unit nu (P.526-16 eq. 30),
+    F1 the first Fresnel radius at the obstacle, d1 and d2 its distances from
+    the transmit and receive ends, v an antenna's velocity (central difference
+    of its fast-rate positions), theta_el the ray's elevation at that end and s
+    the DEM's slope at the obstacle. The motion of each end moves the ray at
+    the obstacle by the fraction of the path from the other end. Returns the
+    probe with the smallest limit, or None if no probe is near grazing.
+    """
+    from link_lyrebird.geometry.clearance import (
+        OBSTRUCTED_FRACTION,
+        clearance,
+        first_fresnel_radius_m,
+    )
+    from link_lyrebird.geometry.geodesic import geodesic_direct
+    from link_lyrebird.propagation.p526 import K_NU_DB
+
+    idx, tx_ant, rx_ant = _antennas_at(tx, rx, tx_track, rx_track)
+    m = times_s.size
+    if idx.size == 0:
+        return None
+    full_tx = np.full((m, 3), np.nan)
+    full_rx = np.full((m, 3), np.nan)
+    full_tx[idx], full_rx[idx] = tx_ant, rx_ant
+
+    def velocity(points: FloatArray, i: int) -> FloatArray | None:
+        if i == 0 or i == m - 1:
+            return None
+        v = (points[i + 1] - points[i - 1]) / (times_s[i + 1] - times_s[i - 1])
+        return None if np.any(np.isnan(v)) else v
+
+    probes = idx
+    if probes.size > MAX_STEP_PROBES:
+        probes = probes[
+            np.unique(np.rint(np.linspace(0, probes.size - 1, MAX_STEP_PROBES))).astype(np.intp)
+        ]
+    ae = terrain.effective_radius_m
+    best: StepProbe | None = None
+    for i in probes.tolist():
+        v_tx, v_rx = velocity(full_tx, i), velocity(full_rx, i)
+        if v_tx is None or v_rx is None:
+            continue
+        p_tx, p_rx = full_tx[i], full_rx[i]
+        lat_t, lon_t, h_t = (float(x) for x in ecef_to_geodetic(p_tx))
+        lat_r, lon_r, h_r = (float(x) for x in ecef_to_geodetic(p_rx))
+        try:
+            profile = terrain.profile(lat_t, lon_t, lat_r, lon_r)
+        except TerrainError:
+            continue
+        if not profile.complete:
+            continue
+        clear = clearance(profile.distance_m, profile.height_m, h_t, h_r, link.frequency_hz, ae)
+        if not clear.worst_fraction < OBSTRUCTED_FRACTION:
+            continue
+        d = profile.length_m
+        d1 = clear.worst_distance_m
+        d2 = d - d1
+        f1 = float(first_fresnel_radius_m(link.frequency_hz, d1, d2))
+        inverse = geodesic_inverse(lat_t, lon_t, lat_r, lon_r)
+        az = {"tx": float(inverse.azimuth1_rad), "rx": float(inverse.azimuth2_rad)}
+        # DEM slope at the obstacle: central differences one native spacing north-south and
+        # east-west, along geodesics.
+        j = int(np.argmin(np.abs(profile.distance_m - d1)))
+        lat_o, lon_o = float(profile.lat_rad[j]), float(profile.lon_rad[j])
+        step = terrain.dem.spacing_m(lat_o)
+        bearings = np.array([0.0, math.pi, math.pi / 2, -math.pi / 2])
+        lats, lons, _ = geodesic_direct(
+            np.full(4, lat_o), np.full(4, lon_o), bearings, np.full(4, step)
+        )
+        hn, hs, he, hw = (float(x) for x in terrain.dem.ellipsoidal_height_m(lats, lons))
+        slope = math.hypot((hn - hs) / (2 * step), (he - hw) / (2 * step))
+        if math.isnan(slope):
+            continue
+        rates = {}
+        for name, pos, other, vel, lat, lon in (
+            ("tx", p_tx, p_rx, v_tx, lat_t, lon_t),
+            ("rx", p_rx, p_tx, v_rx, lat_r, lon_r),
+        ):
+            north, east, up = _local_axes(lat, lon)
+            along = math.cos(az[name]) * north + math.sin(az[name]) * east
+            across = -math.sin(az[name]) * north + math.cos(az[name]) * east
+            ray = other - pos
+            elevation = abs(math.asin(float(np.dot(ray, up)) / float(np.linalg.norm(ray))))
+            rates[name] = (
+                abs(float(np.dot(vel, up)))
+                + elevation * abs(float(np.dot(vel, along)))
+                + slope * abs(float(np.dot(vel, across)))
+            )
+        hdot = (d2 / d) * rates["tx"] + (d1 / d) * rates["rx"]
+        if not hdot > 0:
+            continue
+        limit = 2.0 * TERRAIN_STEP_TOLERANCE_DB * f1 / (math.sqrt(2.0) * K_NU_DB * hdot)
+        if best is None or limit < best.step_s:
+            best = StepProbe(
+                link.id, float(times_s[i]), limit, f1, d1, d, hdot, slope, clear.worst_fraction
+            )
+    return best
 
 
 DEFAULT_TIME_PERCENT = 50.0
@@ -761,6 +1018,9 @@ _SLOW_COLUMNS = (
     ("model_distance_m", "distance_m"),
     ("model_tx_height_m", "tx_height_m"),
     ("model_rx_height_m", "rx_height_m"),
+    ("additive_loss_db", "additive_loss_db"),
+    ("clearance_m", "clearance_m"),
+    ("fresnel_radius_m", "fresnel_radius_m"),
 )
 
 # Column order and descriptions of the results file (design doc 13.1).
@@ -791,6 +1051,12 @@ _COLUMN_DOCS: dict[str, str] = {
     "model_distance_m": "WGS 84 geodesic distance between the antennas' ground points at T_k",
     "model_tx_height_m": "transmit antenna height in the primary model's height reference at T_k",
     "model_rx_height_m": "receive antenna height in the primary model's height reference at T_k",
+    "additive_loss_db": "sum of the additive models' losses at T_k (included in model_loss_db); "
+    "for P.526 the terrain excess over a smooth sea-level Earth (decision 0017)",
+    "clearance_m": "clearance of the direct ray over the worst obstacle at T_k (k-factor "
+    "Earth; design doc 7.3); negative when the ray is blocked",
+    "fresnel_radius_m": "first Fresnel radius at the worst obstacle at T_k; clearance below "
+    "0.6 of it is obstructed (design doc 7.3)",
     "propagation_mode": "the primary model's propagation mode at T_k",
     "time_at_min_s": "time of the worst sample",
     "time_at_max_s": "time of the best sample",
@@ -866,6 +1132,14 @@ def _model_flag_texts(flags: set[str]) -> dict[str, str]:
         "troposcatter models may not be consistent (WARNING__DFRAC_TROPO_REGION)",
         "p528_warning_height_limit": "P.528 warning: a terminal is above the 20 km limit of the "
         "Recommendation; informative only (WARNING__HEIGHT_LIMIT_H_1/2)",
+        "composite": "composite method: P.528 plus the P.526-16 section 4.5 terrain excess over "
+        "a smooth sea-level Earth; not a standard model (decision 0017)",
+        "terrain_missing": "the profile crosses DEM nodata or leaves DEM coverage; no result "
+        "(design doc 7.1)",
+        "obstructed": "clearance below 0.6 of the first Fresnel radius at the worst obstacle "
+        "(design doc 7.3)",
+        "diffraction_angle_large": "the diffraction angle exceeds about 0.2 rad, outside the "
+        "knife-edge assumption of P.526-16 section 4.1 (decision 0017)",
     }
     out: dict[str, str] = {}
     for flag in flags:
@@ -956,6 +1230,56 @@ def _selection_record(selected: Selected) -> dict[str, object]:
     }
 
 
+def _terrain_default_step(
+    scenario: Scenario,
+    fast: FastStep,
+    epoch_gps_ns: int,
+    logs: dict[str, Trajectory],
+    on_links: list[str],
+    terrain: Terrain,
+    terrain_links: list[str],
+    patterns: dict[str, GainPattern],
+) -> tuple[tuple[float, str], StepProbe | None]:
+    """The default analysis step with terrain (decision 0011; decision 0019).
+
+    The smallest terrain limit over every terrain link's probes, rounded down to
+    a whole number of fast steps and never finer than the fast step. With no
+    probe near grazing there is no bound, and the fast step is used.
+    """
+    probe_lines = _timelines(scenario, fast, epoch_gps_ns, (fast.step_s, "probe"))
+    probe_tracks = {
+        pid: _track(scenario, _platform(scenario, pid), logs, probe_lines) for pid in on_links
+    }
+    best: StepProbe | None = None
+    for link in scenario.document.links:
+        if link.id not in terrain_links:
+            continue
+        tx, rx = _end(scenario, link.tx, patterns), _end(scenario, link.rx, patterns)
+        probe = terrain_step_limit(
+            link,
+            tx,
+            rx,
+            probe_tracks[tx.platform_id],
+            probe_tracks[rx.platform_id],
+            probe_lines.fast_t_s,
+            terrain,
+        )
+        if probe is not None and (best is None or probe.step_s < best.step_s):
+            best = probe
+    if best is None:
+        return (
+            fast.step_s,
+            "default: the fast step; no terrain probe was near grazing, so the terrain limit "
+            "sets no bound (decisions 0011, 0019)",
+        ), None
+    whole = max(1, math.floor(best.step_s / fast.step_s))
+    return (
+        whole * fast.step_s,
+        "default: the terrain limit 2 eps F1 / (sqrt(2) k_nu hdot), eps = 0.5 dB, rounded down "
+        "to whole fast steps (decisions 0011, 0019)",
+    ), best
+
+
 def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
     """Compute every link of a scenario (see the module docstring).
 
@@ -965,12 +1289,22 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
     doc = scenario.document
     link_models = {link.id: _models(link) for link in doc.links}
     slow_links = [lid for lid, chosen in link_models.items() if any(s.model.slow for s in chosen)]
-    if slow_links and doc.scenario.analysis_step_s is None:
+    terrain_links = [
+        lid for lid, chosen in link_models.items() if any(s.model.needs_profile for s in chosen)
+    ]
+    untimed = [lid for lid in slow_links if lid not in terrain_links]
+    if untimed and doc.scenario.analysis_step_s is None:
         raise RunError(
-            f"link {slow_links[0]!r} uses a slow model, which needs scenario.analysis_step: "
-            "the error-budget default for slow terms arrives with terrain in Stage 8 "
-            "(decisions 0011, 0014)"
+            f"link {untimed[0]!r} uses a slow model without terrain, which needs "
+            "scenario.analysis_step: the error-budget default covers only terrain diffraction "
+            "(decisions 0011, 0019)"
         )
+    terrain: Terrain | None = None
+    if terrain_links:
+        try:
+            terrain = open_terrain(doc.environment, doc.environment.geoid_grids)
+        except TerrainError as exc:
+            raise RunError(f"environment: {exc}") from exc
     try:
         table = scenario_leap_seconds(scenario)
         epoch_gps_ns = datetime_to_gps_ns(doc.scenario.epoch_utc, table)
@@ -978,7 +1312,15 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
         raise RunError(f"scenario.leap_seconds / epoch_utc: {exc}") from exc
     on_links = sorted({ref.split("/")[0] for link in doc.links for ref in (link.tx, link.rx)})
     logs = _ingest(scenario, on_links, table, epoch_gps_ns)
-    timelines = _timelines(scenario, logs, epoch_gps_ns)
+    fast = _fast_step(scenario, logs)
+    patterns: dict[str, GainPattern] = {}
+    default_analysis: tuple[float, str] | None = None
+    binding: StepProbe | None = None
+    if terrain is not None and doc.scenario.analysis_step_s is None:
+        default_analysis, binding = _terrain_default_step(
+            scenario, fast, epoch_gps_ns, logs, on_links, terrain, terrain_links, patterns
+        )
+    timelines = _timelines(scenario, fast, epoch_gps_ns, default_analysis)
     tracks = {pid: _track(scenario, _platform(scenario, pid), logs, timelines) for pid in on_links}
     slow_tracks = (
         {
@@ -990,7 +1332,6 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
     )
     lo, hi = window_bounds(timelines.fast_t_s, timelines.analysis_t_s, timelines.analysis_step_s)
     model_flags: set[str] = set()
-    patterns: dict[str, GainPattern] = {}
     expiry_ns = table.expiry_gps_ns()
     assumption_used = table.assume_none_after_expiry and (
         epoch_gps_ns >= expiry_ns
@@ -1031,6 +1372,7 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
                 timelines.analysis_t_s,
                 dict(doc.environment.geoid_grids),
                 strict,
+                terrain,
             )
             assert slow is not None
             apply_slow_terms(terms, slow, lo, hi)
@@ -1077,6 +1419,9 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
         if pattern.info.sha256 is not None:
             path = Path(pattern.info.name)
             inputs.append(InputFile(f"pattern {ref}", path, *_hash_file(path)))
+    if terrain is not None:
+        for role, path in terrain.files():
+            inputs.append(InputFile(role, path, *_hash_file(path)))
     for name, path in sorted(doc.environment.geoid_grids.items()):
         if path.is_file():
             inputs.append(InputFile(f"geoid grid {name}", path, *_hash_file(path)))
@@ -1084,6 +1429,10 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
         path = doc.scenario.leap_seconds.file
         inputs.append(InputFile("leap seconds", path, *_hash_file(path)))
     versions = software_versions()
+    if terrain is not None:
+        gdal = terrain.describe()["gdal"]
+        assert isinstance(gdal, dict)
+        versions.update({str(k): str(v) for k, v in gdal.items()})
     identity = {
         "manifest_version": MANIFEST_VERSION,
         "scenario_sha256": scenario_sha,
@@ -1111,7 +1460,11 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
             {"role": f.role, "path": str(f.path), "sha256": f.sha256, "size_bytes": f.size_bytes}
             for f in inputs
         ],
-        "timeline": timelines.describe(),
+        "timeline": {
+            **timelines.describe(),
+            "terrain_step_limit": None if binding is None else binding.describe(),
+        },
+        "terrain": None if terrain is None else terrain.describe(),
         "leap_seconds": {**table.describe(), "assumption_used": assumption_used},
         "platforms": [
             {

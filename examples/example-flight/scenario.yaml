@@ -7,7 +7,7 @@ scenario:
 
 environment:
   dem: {path: data/dem.tif, vertical_datum: EGM2008, kind: DSM}
-  buildings: {path: data/buildings.gpkg, height: above_ground, dem_rule: replace}
+  buildings: {path: data/buildings.gpkg, height_attribute: height_m, height: above_ground, dem_rule: replace}
   geoid_grids: {AHD: geoid/AUSGeoid2020_20180201.gtx, EGM2008: geoid/us_nga_egm08_25.tif}
   k_factor: 1.3333
 
@@ -46,4 +46,6 @@ links:
     frequency: 1.35 GHz
     propagation:
       primary: {model: itu_p528, time_percent: 50, polarisation: vertical, msl_datum: EGM2008}
-      additional: [{model: itu_p526_obstacles}]
+      additional:
+        - {model: itu_p526_obstacles, polarisation: vertical, msl_datum: EGM2008,
+           ground_permittivity: 15, ground_conductivity: 5 mS/m}
