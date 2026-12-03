@@ -20,6 +20,11 @@ Stage 11 also writes `tracks.parquet` (decision 0023). One run on the same day,
 with temporary files on disk instead of tmpfs: free space 52.3 s and 3460 MiB,
 terrain 187.5 s and 1533 MiB.
 
+Stage 12 also writes `profiles.parquet` for terrain links (decision 0024). One
+run on the same day, temporary files on disk: terrain 197.8 s and 1575 MiB. The
+file holds 26 205 580 profile points (about 920 per step) in 1.41 GB, against
+4.8 MB for `results.parquet` (ISSUE-013).
+
 In the terrain case each of the 4 workers also held about 190 MiB (sampled
 every 5 s). On a machine with many processors, allow for that per worker or
 set `--jobs`.
@@ -55,3 +60,18 @@ way. An uplink and downlink pair does not.
   3 GB peak above. A coarser `analysis_step` avoids it.
 - The log reader holds the whole CSV as text while parsing (about 1.5 GB here).
 - Finding the default analysis step over terrain uses one process per link.
+
+## Serving a run (Stage 12)
+
+In-process calls of the run API, same laptop, single measurements on 2026-12-03.
+
+| Request | Run | Time |
+| --- | --- | --- |
+| Open, checking every hash | free space, 1 440 001 steps per link | 1.4 s |
+| Time series through the envelopes, first / later | same | 0.56 s / 0.02 s |
+| Link budget at a time | same | 0.16 s |
+| Open, checking every hash | terrain, 1.41 GB of profiles | 5.2 s |
+| Path profile at a time, first / later | same | 0.32 s / 0.02 to 0.04 s |
+
+The CZML request was not measured. It loads the whole run and holds the document
+in memory, so it is the costly one for a run with millions of steps.

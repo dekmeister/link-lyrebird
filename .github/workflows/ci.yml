@@ -134,6 +134,24 @@ jobs:
         with:
           name: lyrebird-windows-default
           path: dist/lyrebird/
+      - name: Check that the firewall rule names the executable that ran (ISSUE-003, Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LYREBIRD_FROZEN_WORKDIR "Program Files Test\lyrebird ünïcødé\lyrebird.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "the tests did not install $exe" }
+          $rule = Get-NetFirewallRule -DisplayName "lyrebird frozen offline"
+          $program = ($rule | Get-NetFirewallApplicationFilter).Program
+          if ($program -ne $exe) { throw "the rule names $program, not $exe" }
+          if ("$($rule.Enabled)" -ne "True" -or "$($rule.Action)" -ne "Block") { throw "the rule is not active" }
+      - name: Build the opt-in online bundle (Windows)
+        if: runner.os == 'Windows'
+        run: python tools/build_exe.py --online
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          name: lyrebird-windows-online
+          path: dist/lyrebird-online/
 
   verification:
     name: Verification matrix

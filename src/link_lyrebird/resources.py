@@ -26,3 +26,13 @@ def native_library(name: str, build: str = "python tools/build_p528.py (decision
     if not path.is_file():
         raise ResourceError(f"native library {name} not found at {path}; build it with {build}")
     return path
+
+
+def viewer_bundle() -> Path:
+    """Folder of the built viewer bundle (decision 0024)."""
+    path = _PACKAGE / "server" / "_viewer"
+    if not (path / "index.html").is_file():
+        raise ResourceError(
+            f"viewer bundle not found at {path}; build it with python tools/build_viewer.py"
+        )
+    return path

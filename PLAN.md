@@ -25,7 +25,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 9 | Additional models: ITM and two-ray | Merged; CI passed on Windows and Linux (2026-11-30, run 46403322522), including the ITM and two-ray frozen checks. Local Linux gate passes with reference data; verification matrix 126/126. Choices in [0021](docs/decisions/0021-itm-and-two-ray.md), several open to owner review (ITM defaults, curvature bound, P.528-5 eq. 75 vertical phase) |
 | 10 | Scale and performance | Merged; CI passed on Windows and Linux (2026-12-03, run 47094202220), including the benchmarks and the frozen parallel run. Local Linux gate passes with reference data, including the frozen parallel run and the 4-hour benchmarks; verification matrix 131/131. Choices in [0022](docs/decisions/0022-scale-and-performance.md) (items 3 to 8 open to owner review), measurements in [performance.md](docs/performance.md) |
 | 11 | Exports and measured-data comparison | Merged; CI passed on Windows and Linux (2026-12-03, run 47099809361), including the frozen export test. Local Linux gate passes with reference data, including the frozen export test; verification matrix 145/145. Choices in [0023](docs/decisions/0023-exports-and-measured-data.md) (items 5 to 12 open to owner review). ISSUE-012 stays open: there is no measured air-ground data yet |
-| 12 | Local server and tile pipeline | Not started |
+| 12 | Local server and tile pipeline | Merged; CI has not yet run. Local Linux gate passes with reference data, including the executable server and tile tests; verification matrix 154/154. Choices in [0024](docs/decisions/0024-server-and-tiles.md) (items 4 to 9 open to owner review; the hosts that serve Cesium ion assets are still to be confirmed) |
 | 13 | Viewer | Not started |
 | 14 | Packaging, documentation and release | Not started |
 
@@ -152,7 +152,7 @@ blocked. Each stage adds the check for what it introduced:
 | 9 | An ITM scenario runs |
 | 10 | `lyrebird.exe run --jobs 2` matches a one-process unfrozen run byte for byte (added because worker processes restart the executable) |
 | 11 | Every export format is written and re-read |
-| 12 | The server starts from the executable, binds to loopback and serves a run |
+| 12 | The server starts from the executable, binds to loopback and serves a run; `lyrebird.exe tiles` matches the library byte for byte (proves GDAL's PNG driver is bundled) |
 | 13 | The executable opens the viewer; the Playwright suite passes against the frozen server |
 | 14 | Release bundle checks (see Stage 14) |
 
@@ -664,7 +664,7 @@ Depends on the chosen visual direction from the design exploration.
 | Two-cut pattern reconstruction method. Placeholder `lyrebird-two-cut-blend-1` implemented so Stage 5 could proceed; owner to confirm or choose a published method ([0012](docs/decisions/0012-antenna-patterns-and-polarisation.md)) | Stage 5 (importer exists; method replaceable) |
 | ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
 | ~~Confirm the composite airborne-over-terrain method~~ Resolved: option A, P.528 plus the P.526 section 4.5 terrain excess ([0017](docs/decisions/0017-terrain-composite-and-gdal.md)); P.528 gets heights above the profile's fitted surface and no excess is added in troposcatter ([0019](docs/decisions/0019-stage-8-terrain-choices.md)), open to review (ISSUE-012) | Stage 8 |
-| Terrain tile format and tool | Stage 12 |
+| ~~Terrain tile format and tool~~ Resolved: quantized-mesh-1.0 written by the tool itself ([0024](docs/decisions/0024-server-and-tiles.md)) | Stage 12 |
 | Visual direction | Stage 13 |
 | ~~Freezing tool for the Windows executable~~ Resolved: PyInstaller ([0001](docs/decisions/0001-freezing-tool.md)) | Stage 0 |
 | WebView2 present on target machines, or browser fallback only | Stage 13 |

@@ -58,6 +58,18 @@ def first_fresnel_radius_m(
     return np.sqrt(wavelength_m(frequency_hz) * d1 * d2 / (d1 + d2))
 
 
+def earth_bulge_m(distance_m: FloatArray, length_m: float, effective_radius: float) -> FloatArray:
+    """The Earth's bulge d_i (d - d_i) / (2 a_e) along a path of length d, metres."""
+    return distance_m * (length_m - distance_m) / (2.0 * effective_radius)
+
+
+def ray_height_m(
+    distance_m: FloatArray, length_m: float, tx_height_m: float, rx_height_m: float
+) -> FloatArray:
+    """Height of the straight line between the antennas in the curved-profile frame."""
+    return tx_height_m + (rx_height_m - tx_height_m) * distance_m / length_m
+
+
 def radio_horizon_m(antenna_height_m: float, effective_radius: float) -> float:
     """Distance at which a ray from height h grazes smooth ground: sqrt(2 a_e h), metres.
 
@@ -105,8 +117,8 @@ def clearance(
     x = distance_m[1:-1]
     if x.size == 0 or not d > 0:
         return Clearance(True, math.nan, math.nan, math.nan, math.nan)
-    bulge = x * (d - x) / (2.0 * effective_radius)
-    ray = tx_height_m + (rx_height_m - tx_height_m) * x / d
+    bulge = earth_bulge_m(x, d, effective_radius)
+    ray = ray_height_m(x, d, tx_height_m, rx_height_m)
     clear = ray - (height_m[1:-1] + bulge)
     f1 = first_fresnel_radius_m(frequency_hz, x, d - x)
     fraction = clear / f1

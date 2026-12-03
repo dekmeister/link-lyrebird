@@ -63,7 +63,12 @@ from link_lyrebird.geometry import (
     look_angles,
     position_converter,
 )
-from link_lyrebird.geometry.clearance import effective_radius_m
+from link_lyrebird.geometry.clearance import (
+    earth_bulge_m,
+    effective_radius_m,
+    first_fresnel_radius_m,
+    ray_height_m,
+)
 from link_lyrebird.geometry.profile import Profile
 from link_lyrebird.ingest import IngestError, Trajectory, ingest_trajectory, scenario_leap_seconds
 from link_lyrebird.ingest.dem import TerrainError
@@ -79,6 +84,7 @@ from link_lyrebird.propagation.model import (
     check_envelope,
 )
 from link_lyrebird.propagation.registry import PlannedModel, get_model
+from link_lyrebird.results.profiles import ProfileRows, ProfileSpool
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 from link_lyrebird.scenario import Scenario
 from link_lyrebird.scenario.loader import SELECTION_KEYS
@@ -714,6 +720,32 @@ class SlowTerms:
     fresnel_radius_m: FloatArray
     mode: list[str | None]
     flags: list[set[str]]
+    profiles: list[tuple[int, dict[str, npt.NDArray[np.generic]]]] = field(default_factory=list)
+    """(index of the step in the chunk, columns of results.profiles) where a profile was used."""
+
+
+def _profile_columns(
+    profile: Profile, tx_height_m: float, rx_height_m: float, frequency_hz: float, radius_m: float
+) -> dict[str, npt.NDArray[np.generic]]:
+    """The stored columns of one raw profile, except the link and step (decision 0024)."""
+    x, d = profile.distance_m, profile.length_m
+    if d > 0:
+        ray = ray_height_m(x, d, tx_height_m, rx_height_m)
+        fresnel = first_fresnel_radius_m(frequency_hz, x, d - x)
+    else:  # one antenna is straight above the other: there is no path to draw along
+        ray, fresnel = np.full(x.size, np.nan), np.full(x.size, np.nan)
+    return {
+        "point": np.arange(x.size, dtype=np.int64),
+        "distance_m": x,
+        "lat_rad": profile.lat_rad,
+        "lon_rad": profile.lon_rad,
+        "terrain_m": profile.terrain_m,
+        "height_m": profile.height_m,
+        "bulge_m": earth_bulge_m(x, d, radius_m),
+        "ray_height_m": ray,
+        "fresnel_radius_m": fresnel,
+        "building": profile.building.astype(np.int64),
+    }
 
 
 def _antennas_at(
@@ -902,6 +934,22 @@ def slow_terms(
             eliminate_location_variability=flag("eliminate_location_variability"),
             eliminate_situation_variability=flag("eliminate_situation_variability"),
         )
+
+    # Keep the raw profile the models use, for the run folder (decision 0024).
+    for selected in models:
+        if selected.model.needs_profile:
+            assert terrain is not None
+            equal = bool(getattr(selected.model, "equal_spacing", False))
+            for j, k in enumerate(idx.tolist()):
+                columns = _profile_columns(
+                    raw_profile(j, equal),
+                    float(tx_h[j]),
+                    float(rx_h[j]),
+                    link.frequency_hz,
+                    terrain.effective_radius_m,
+                )
+                out.profiles.append((k, columns))
+            break
 
     # An additive model may set the heights the primary model is given (decision 0019: P.526
     # gives P.528 the heights above the surface fitted to the profile).
@@ -1485,6 +1533,8 @@ class RunOutput:
     """Each moving platform's position and attitude at every step centre (decision 0023)."""
     measured: ResultsTable | None
     """Measured values per step of the links that declare them, if any do (decision 0023)."""
+    profiles: ProfileSpool | None = None
+    """Path profiles waiting to be moved into the run folder (decision 0024)."""
 
 
 def _tracks_table(
@@ -1750,6 +1800,8 @@ class ChunkTask:
     """Transmit and receive tracks at the step centres, if the link has a slow model."""
     assumed_from_gps_ns: int | None
     """Rows at or after this instant rest on the leap-second assumption (decision 0010)."""
+    keep_profiles: bool = False
+    """Return the link's path profiles as well (decision 0024)."""
 
 
 @dataclass(frozen=True)
@@ -1757,6 +1809,7 @@ class ChunkResult:
     rows: LinkRows
     model_flags: frozenset[str]
     """Model flags that occurred, for the manifest's explanations."""
+    profiles: ProfileRows | None = None
 
 
 def compute_chunk(state: RunState, task: ChunkTask) -> ChunkResult:
@@ -1782,6 +1835,7 @@ def compute_chunk(state: RunState, task: ChunkTask) -> ChunkResult:
     )
     model_flags: set[str] = set()
     slow = None
+    profiles = None
     if task.slow_tracks is not None:
         slow = slow_terms(
             link,
@@ -1800,6 +1854,15 @@ def compute_chunk(state: RunState, task: ChunkTask) -> ChunkResult:
         )
         apply_slow_terms(terms, slow, lo, hi)
         model_flags.update(*slow.flags)
+        if task.keep_profiles:
+            steps = np.rint(timelines.analysis_t_s / timelines.analysis_step_s).astype(np.int64)
+            profiles = ProfileRows.join(
+                link.id,
+                [
+                    {"step": np.full(len(columns["point"]), steps[k]), **columns}
+                    for k, columns in slow.profiles
+                ],
+            )
 
     def row_flags(analysis_t: FloatArray) -> list[set[str]]:
         rows: list[set[str]] = [set() for _ in range(analysis_t.size)]
@@ -1812,7 +1875,7 @@ def compute_chunk(state: RunState, task: ChunkTask) -> ChunkResult:
     rows = aggregate_link(terms, radios, timelines, constant, row_flags, slow)
     for row in set(rows.flags):
         model_flags |= {f for f in row if f.startswith("two_ray_")}
-    return ChunkResult(rows, frozenset(model_flags))
+    return ChunkResult(rows, frozenset(model_flags), profiles)
 
 
 def chunk_bounds(timelines: Timelines, slow: bool) -> list[tuple[int, int]]:
@@ -1884,6 +1947,7 @@ def _chunk_tasks(
     on_links: list[str],
     slow_links: list[str],
     assumed_from_gps_ns: int | None,
+    keep_profiles: bool,
 ) -> list[ChunkTask]:
     """Every chunk of every link, by chunk and then by link.
 
@@ -1927,6 +1991,7 @@ def _chunk_tasks(
                     cut(tracks[rx_id], a, b),
                     slow,
                     assumed_from_gps_ns,
+                    keep_profiles and slow is not None,
                 )
             )
     return tasks
@@ -1944,7 +2009,13 @@ def automatic_jobs(tasks: int, slow: bool) -> int:
     return default_jobs() if slow or tasks >= MIN_FAST_TASKS else 1
 
 
-def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 1) -> RunOutput:
+def compute_run(
+    scenario: Scenario,
+    *,
+    strict: bool = False,
+    jobs: int | None = 1,
+    profile_spool: Path | None = None,
+) -> RunOutput:
     """Compute every link of a scenario (see the module docstring).
 
     ``strict``: refuse any model call outside its validity envelope instead
@@ -1954,7 +2025,22 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
     (:func:`automatic_jobs`). The results do not depend on it. Unless it is 1, a
     script that calls this must guard its entry point with
     ``if __name__ == "__main__":``, as Python's multiprocessing requires.
+
+    ``profile_spool``: a file to create for the path profiles of links that use
+    terrain, on the volume of the run folder to be (it can be large). Give
+    ``RunOutput.profiles`` to ``write_run``, which moves it. None stores none. It
+    is removed if the run fails.
     """
+    uses_terrain = any(s.model.needs_profile for lk in scenario.document.links for s in _models(lk))
+    if profile_spool is None or not uses_terrain:
+        return _compute_run(scenario, strict, jobs, None)
+    with ProfileSpool(profile_spool) as spool:
+        return _compute_run(scenario, strict, jobs, spool)
+
+
+def _compute_run(
+    scenario: Scenario, strict: bool, jobs: int | None, spool: ProfileSpool | None
+) -> RunOutput:
     doc = scenario.document
     link_models = {link.id: _models(link) for link in doc.links}
     slow_links = [lid for lid, chosen in link_models.items() if any(s.model.slow for s in chosen)]
@@ -2026,12 +2112,15 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
                 on_links,
                 slow_links,
                 expiry_ns if assumption_used else None,
+                spool is not None,
             )
             if jobs is None:
                 runner.limit(automatic_jobs(len(tasks), bool(slow_links)))
             for task, result in zip(tasks, runner.run(compute_chunk, tasks), strict=True):
                 parts[task.link_id].append(result.rows)
                 model_flags |= result.model_flags
+                if spool is not None and result.profiles is not None:
+                    spool.append(result.profiles)
             del tasks
     except WorkerError as exc:
         raise RunError(str(exc)) from exc
@@ -2152,10 +2241,13 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
         "flags": dict(sorted({**FLAG_DESCRIPTIONS, **_model_flag_texts(model_flags)}.items())),
         "columns": {c.name: c.description for c in results.columns},
     }
+    if spool is not None:
+        spool.finish(run_id)
     return RunOutput(
         results,
         manifest,
         run_id,
         _tracks_table(scenario, logs, timelines),
         _measured_table(scenario, measured, timelines),
+        spool,
     )

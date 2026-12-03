@@ -1,0 +1,4 @@
+{
+  "hosts": ["https://api.cesium.com"],
+  "source": "CesiumJS Ion.js, Ion.defaultServer (main branch, read 2026-12-03). The hosts that serve ion's assets are not confirmed and not listed; see decision 0024."
+}

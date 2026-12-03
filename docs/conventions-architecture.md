@@ -513,12 +513,16 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 - A small Python server binds to 127.0.0.1 only and serves the viewer bundle, the run data and the map tiles.
 - CesiumJS and all other front-end assets are vendored in the repository build. Nothing is loaded from a CDN.
 - In the default build, Cesium's online services (Cesium ion terrain, default imagery, geocoder) are compiled out, not just switched off. A test asserts that the page makes no request to any other host.
+- The server refuses a request whose `Host` header does not name it, answers only GET and HEAD, and serves files only from the viewer bundle and the tile folder (decision 0024).
+- The API returns stored values in stored units, found by column name, and never interpolates. A missing value is null and an infinity is text. A response to a time names the step it used and that step's time (decision 0024).
 
 ### Terrain and imagery
 
 - A one-off `tiles` command converts the scenario's DEM into Cesium terrain tiles and its GeoTIFF imagery into image tiles on disk.
 - The viewer's terrain mesh is simplified for drawing and will differ slightly from the analysis DEM. The viewer shows results; it does not measure them.
 - Cesium heights are WGS 84 ellipsoidal, which matches the internal convention, so no datum shift happens in the browser.
+- Terrain tiles are quantized-mesh-1.0 in EPSG:4326, written by the tool itself with no added dependency; image tiles are PNG on the same grid (decision 0024).
+- Where the DEM has no height, a display tile is drawn on the bare WGS 84 ellipsoid, and coverage tiles mark those places, which the viewer must show as having no terrain. This exception to section 2's rule on missing data is for display tiles only (decision 0024).
 
 ### Time-dynamic display
 
@@ -549,6 +553,7 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 - Online services affect display only. The core, the analysis DEM and every computed number are identical in both builds.
 - When online terrain or imagery is active, the viewer shows a persistent indicator, because the displayed terrain is then not the terrain the analysis used.
 - The online build's content security policy allows only the listed Cesium hosts. A test asserts that no other host is contacted.
+- The build option is `LYREBIRD_ONLINE_SERVICES`, and only the value `on` selects the online bundle; unset, empty or any other value gives the default (decision 0024).
 
 ### Windows executable
 
@@ -574,6 +579,7 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 - The run folder also holds `envelopes.parquet`: for each link, bins of 16, 64, 256 and so on consecutive steps with the smallest and largest value of each plotted series, the number of missing steps and the flags. Its hash is in the manifest (decision 0022).
 - The run folder also holds `tracks.parquet`: each moving platform's WGS 84 position (ellipsoidal height) and body-to-NED quaternion at every step centre, with nulls where the log has a gap. The quaternion components are the only float columns with no unit suffix. Fixed platforms, lever arms, mountings and the leap-second entries used are in the manifest (decision 0023).
 - If a link declares measured data, the run folder also holds `measured.parquet`: the number of measured samples in each step's window and their smallest, linear-mean and largest value. A step with none is null; measured values are never interpolated (decision 0023).
+- If a link's model uses terrain, the run folder also holds `profiles.parquet`: the full profile the model was given at each step, with the Earth's bulge, the direct ray and the first Fresnel radius at every point, and nulls where the DEM has no height (decision 0024).
 
 ### Exports
 
@@ -653,7 +659,7 @@ These need a decision before or during the first vertical slice.
 - [x] Internal power reference: dBm (decision 0004).
 - [ ] Which method reconstructs a 3D pattern from two principal cuts?
 - [x] Are installed or measured patterns available, or only datasheet cuts? Full 3D simulated patterns from HFSS (FFD files) are the main source; datasheet cuts remain a fallback (decision 0012, ISSUE-011).
-- [ ] Terrain tile format and conversion tool for the viewer, including its licence.
+- [x] Terrain tile format and conversion tool for the viewer: quantized-mesh-1.0, written by the tool itself (decision 0024).
 - [x] Composite method for airborne terminals over terrain: P.528 plus the terrain excess from P.526 section 4.5 (decision 0017). Open within it: whether P.528 should be given heights above local terrain instead of above sea level (measured in Stage 8).
 - [ ] Is the WebView2 runtime present on the target Windows machines, or must the viewer use the default browser or a bundled runtime?
 - [ ] Windows versions to support, GPU constraints, and whether code signing or application allowlisting is required on target machines.

@@ -4,7 +4,8 @@ A run is a folder holding ``results.parquet`` (one row per link per analysis
 step), ``envelopes.parquet`` (minimum and maximum envelopes of the results, for
 plotting; decision 0022), ``tracks.parquet`` (each moving platform's position
 and attitude per analysis step), ``measured.parquet`` if a link declares
-measured data (both decision 0023) and ``manifest.json``. It is immutable:
+measured data (both decision 0023), ``profiles.parquet`` if a link's model uses
+terrain (decision 0024) and ``manifest.json``. It is immutable:
 writing refuses an existing folder, and the manifest is written last, so a
 folder with a manifest is complete.
 
@@ -24,12 +25,14 @@ from pathlib import Path
 
 from link_lyrebird.results.envelopes import BASE_ROWS, FACTOR, build_envelopes
 from link_lyrebird.results.parquet import read_parquet, write_parquet
+from link_lyrebird.results.profiles import PROFILE_COLUMNS, ProfileSpool
 from link_lyrebird.results.table import ResultsTable
 
 RESULTS_FILE = "results.parquet"
 ENVELOPES_FILE = "envelopes.parquet"
 TRACKS_FILE = "tracks.parquet"
 MEASURED_FILE = "measured.parquet"
+PROFILES_FILE = "profiles.parquet"
 MANIFEST_FILE = "manifest.json"
 
 
@@ -45,8 +48,12 @@ def write_run(
     *,
     tracks: ResultsTable | None = None,
     measured: ResultsTable | None = None,
+    profiles: ProfileSpool | None = None,
 ) -> Path:
-    """Write a new run folder; returns the manifest path."""
+    """Write a new run folder; returns the manifest path.
+
+    ``profiles`` is moved into the folder, so it must be on the same volume.
+    """
     run_id = str(manifest["run_id"])
     try:
         folder.mkdir(parents=True, exist_ok=False)
@@ -86,6 +93,15 @@ def write_run(
                 "rows": extra.rows,
                 "columns": {c.name: c.description for c in extra.columns},
             }
+    if profiles is not None:
+        path = folder / PROFILES_FILE
+        profiles.path.rename(path)
+        stored["profiles"] = {
+            "file": PROFILES_FILE,
+            "sha256": _sha256(path),
+            "rows": profiles.rows,
+            "columns": PROFILE_COLUMNS,
+        }
     when = run_time or datetime.now(UTC)
     stored["run_time_utc"] = when.astimezone(UTC).isoformat().replace("+00:00", "Z")
     manifest_path = folder / MANIFEST_FILE
@@ -122,6 +138,23 @@ def _read_table(folder: Path, name: str, record: object, run_id: object) -> Resu
     if metadata.get("lyrebird_run_id") != run_id:
         raise RunFolderError(f"{path}: run identifier differs from the manifest's")
     return table
+
+
+def verify_run(folder: Path) -> dict[str, object]:
+    """The manifest, after checking every data file against its hash there."""
+    manifest = _read_manifest(folder)
+    for key in ("results", "envelopes", "tracks", "measured", "profiles"):
+        record = manifest.get(key)
+        if not isinstance(record, dict):
+            continue
+        path = folder / str(record["file"])
+        try:
+            actual = _sha256(path)
+        except OSError as exc:
+            raise RunFolderError(f"{path}: cannot read it: {exc.strerror or exc}") from exc
+        if actual != record["sha256"]:
+            raise RunFolderError(f"{path}: does not match the hash in {MANIFEST_FILE}")
+    return manifest
 
 
 def read_run(folder: Path) -> tuple[ResultsTable, dict[str, object]]:
