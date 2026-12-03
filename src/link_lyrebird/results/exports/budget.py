@@ -18,6 +18,7 @@ import numpy as np
 
 from link_lyrebird.results.exports.data import (
     ExportError,
+    FloatArray,
     RunData,
     flag_rows,
     floats,
@@ -77,18 +78,23 @@ def requested_time_s(run: RunData, text: str) -> float:
         raise ExportError(f"--at: {exc}") from exc
 
 
+def nearest_step(time_s: FloatArray, analysis_step_s: float, wanted_s: float) -> int:
+    """Index of the stored step nearest ``wanted_s``; a tie takes the earlier step."""
+    half = analysis_step_s / 2
+    if not time_s[0] - half <= wanted_s <= time_s[-1] + half:
+        raise ExportError(f"{wanted_s} s is outside the run ({time_s[0]} s to {time_s[-1]} s)")
+    return int(np.argmin(np.abs(time_s - wanted_s)))
+
+
 def budget_at(run: RunData, link_id: str | None, at: str) -> Budget:
     """The stored step nearest ``at``; a tie takes the earlier step."""
     link = run.link(link_id)
     rows = run.rows(run.table, "link_id", str(link["id"]))
     time_s = floats(run.table, "time_s", rows)
-    wanted = requested_time_s(run, at)
-    half = run.analysis_step_s / 2
-    if not time_s[0] - half <= wanted <= time_s[-1] + half:
-        raise ExportError(
-            f"--at {at}: {wanted} s is outside the run ({time_s[0]} s to {time_s[-1]} s)"
-        )
-    i = int(np.argmin(np.abs(time_s - wanted)))
+    try:
+        i = nearest_step(time_s, run.analysis_step_s, requested_time_s(run, at))
+    except ExportError as exc:
+        raise ExportError(f"--at {at}: {exc}") from exc
     row = rows.start + i
     terms: dict[str, Term] = {}
     for column in run.table.columns:

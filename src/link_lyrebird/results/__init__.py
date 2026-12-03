@@ -9,6 +9,7 @@ from link_lyrebird.results.run_folder import (
     ENVELOPES_FILE,
     MANIFEST_FILE,
     MEASURED_FILE,
+    PROFILES_FILE,
     RESULTS_FILE,
     TRACKS_FILE,
     RunFolderError,
@@ -16,6 +17,7 @@ from link_lyrebird.results.run_folder import (
     read_measured_steps,
     read_run,
     read_tracks,
+    verify_run,
     write_run,
 )
 from link_lyrebird.results.table import Column, Kind, ResultsTable, ResultsTableError
@@ -24,6 +26,7 @@ __all__ = [
     "ENVELOPES_FILE",
     "MANIFEST_FILE",
     "MEASURED_FILE",
+    "PROFILES_FILE",
     "RESULTS_FILE",
     "TRACKS_FILE",
     "Column",
@@ -36,5 +39,6 @@ __all__ = [
     "read_run",
     "read_tracks",
     "results_csv",
+    "verify_run",
     "write_run",
 ]

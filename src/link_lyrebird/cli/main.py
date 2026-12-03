@@ -130,11 +130,36 @@ def build_parser() -> argparse.ArgumentParser:
         "process takes memory",
     )
 
+    tiles = commands.add_parser(
+        "tiles",
+        help="make viewer tiles from the scenario's DEM and imagery",
+        description="Convert environment.dem to terrain and coverage tiles and "
+        "environment.imagery to image tiles, for display only. No input file is modified and an "
+        "existing folder is never overwritten.",
+    )
+    tiles.add_argument("scenario", type=Path, help="scenario file (YAML)")
+    tiles.add_argument("--out", type=Path, required=True, help="tile folder to create")
+    tiles.add_argument(
+        "--max-zoom", type=int, default=None, help="finest level (default: that of the files)"
+    )
+
+    serve = commands.add_parser(
+        "serve",
+        help="serve a stored run to a browser on this machine",
+        description="Serve a run folder, its tiles and the viewer at 127.0.0.1 only, until "
+        "stopped with Ctrl+C. Nothing is computed and no file is written.",
+    )
+    serve.add_argument("run", type=Path, help="run folder")
+    serve.add_argument("--tiles", type=Path, default=None, help="folder made by lyrebird tiles")
+    serve.add_argument("--port", type=int, default=0, help="port (default: a free one)")
+
     add_export_parser(commands)
     return parser
 
 
 def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
+    import os
+
     from link_lyrebird.execution import MAX_JOBS
     from link_lyrebird.pipeline import RunError, compute_run
     from link_lyrebird.results import RunFolderError, write_run
@@ -143,9 +168,13 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
     if jobs is not None and not 1 <= jobs <= MAX_JOBS:
         print(f"cannot run: --jobs must be 1 to {MAX_JOBS}, got {jobs}", file=sys.stderr)
         return EXIT_INVALID_INPUT
+    output = None
     try:
         scenario = load_scenario(scenario_path)
-        output = compute_run(scenario, jobs=jobs)
+        # Beside the run folder: profiles can be large, and the file is moved, not copied.
+        parent = out.parent if out is not None else scenario.source.parent / "runs"
+        spool = parent / f".lyrebird-profiles-{os.getpid()}.tmp"
+        output = compute_run(scenario, jobs=jobs, profile_spool=spool)
         folder = out if out is not None else scenario.source.parent / "runs" / output.run_id
         manifest = write_run(
             folder,
@@ -153,6 +182,7 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
             output.manifest,
             tracks=output.tracks,
             measured=output.measured,
+            profiles=output.profiles,
         )
     except ScenarioError as exc:
         print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)
@@ -162,6 +192,9 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
     except (RunError, RunFolderError) as exc:
         print(f"cannot run: {exc}", file=sys.stderr)
         return EXIT_INVALID_INPUT
+    finally:
+        if output is not None and output.profiles is not None:
+            output.profiles.discard()  # does nothing once write_run has moved the file
     print(
         json.dumps(
             {
@@ -174,6 +207,45 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
             sort_keys=True,
         )
     )
+    return EXIT_OK
+
+
+def _tiles(args: argparse.Namespace) -> int:
+    from link_lyrebird.scenario import ScenarioError, load_scenario
+    from link_lyrebird.tiles import TilesError, build_tiles
+
+    try:
+        record = build_tiles(load_scenario(args.scenario), args.out, args.max_zoom)
+    except ScenarioError as exc:
+        print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)
+        for issue in exc.issues:
+            print(f"  {issue.format(exc.source)}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    except TilesError as exc:
+        print(f"cannot make tiles: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    print(json.dumps({"folder": str(args.out), **record}, indent=2, sort_keys=True))
+    return EXIT_OK
+
+
+def _serve(args: argparse.Namespace) -> int:
+    from link_lyrebird.resources import ResourceError, viewer_bundle
+    from link_lyrebird.results import RunFolderError
+    from link_lyrebird.server import LocalServer, RunApi, ServerError
+
+    try:
+        if args.tiles is not None and not (args.tiles / "tiles.json").is_file():
+            raise ServerError(f"{args.tiles}: not a complete tile folder (no tiles.json)")
+        server = LocalServer(RunApi(args.run), viewer_bundle(), args.tiles, port=args.port)
+    except (ServerError, RunFolderError, ResourceError) as exc:
+        print(f"cannot serve: {exc}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
+    with server:
+        print(f"serving {args.run} at {server.url} (Ctrl+C to stop)", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("stopped", flush=True)
     return EXIT_OK
 
 
@@ -474,6 +546,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _pattern(args)
     if args.command == "run":
         return _run(args.scenario, args.out, args.jobs)
+    if args.command == "tiles":
+        return _tiles(args)
+    if args.command == "serve":
+        return _serve(args)
     if args.command == "export":
         return run_export(args)
     parser.print_help()
