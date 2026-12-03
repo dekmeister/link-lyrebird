@@ -43,8 +43,9 @@ import numpy as np
 from link_lyrebird.geometry.attitude import Attitude
 from link_lyrebird.geometry.datum import DatumError, position_converter
 from link_lyrebird.geometry.frames import geodetic_to_ecef
-from link_lyrebird.ingest.trajectory import FloatArray, IngestError, Trajectory, read_raw
+from link_lyrebird.ingest.trajectory import FloatArray, IngestError, IntArray, Trajectory, read_raw
 from link_lyrebird.scenario.schema import AngleColumn, Columns, LengthColumn, TimeColumn
+from link_lyrebird.scenario.schema import Measured as MeasuredConfig
 from link_lyrebird.scenario.schema import Trajectory as TrajectoryConfig
 from link_lyrebird.timeline.leapseconds import BUILT_IN, LeapSecondError, LeapSecondTable
 from link_lyrebird.timeline.timebase import (
@@ -171,6 +172,55 @@ def _quantity(
     return raw * column_scale(spec.unit, dimension)
 
 
+def read_time_column(
+    header: list[str],
+    rows: list[list[str]],
+    lines: list[int],
+    column: TimeColumn,
+    config: TrajectoryConfig | MeasuredConfig,
+    path: Path,
+    leap_seconds: LeapSecondTable,
+) -> IntArray:
+    """GPS nanoseconds of every row: strictly increasing, with the clock offset added."""
+    times = _column(header, rows, column.column, path)
+    for i, text in enumerate(times):
+        if not text.strip():
+            raise IngestError(f"{path}: line {lines[i]}: the time is missing")
+    weeks = _column(header, rows, column.week_column, path) if column.week_column else None
+    offset_ns = 0
+    if config.clock_offset_s is not None:
+        offset_ns = decimal_seconds_to_ns(repr(config.clock_offset_s))
+    try:
+        boot_ns = (
+            datetime_to_gps_ns(config.boot_epoch_utc, leap_seconds)
+            if config.boot_epoch_utc
+            else None
+        )
+        gps_ns = parse_log_times(
+            times,
+            TimeBase(config.time_base),
+            TimeFormat(column.format),
+            weeks=weeks,
+            boot_epoch_gps_ns=boot_ns,
+            clock_offset_ns=offset_ns,
+            leap_seconds=leap_seconds,
+        )
+    except (TimestampError, LeapSecondError) as exc:
+        message = str(exc)
+        if message.startswith("row "):
+            row_text, _, rest = message.partition(": ")
+            message = f"line {lines[int(row_text[4:])]}: {rest}"
+        raise IngestError(f"{path}: column {column.column!r}: {message}") from exc
+    steps = np.diff(gps_ns)
+    if np.any(steps <= 0):
+        bad = int(np.flatnonzero(steps <= 0)[0])
+        raise IngestError(
+            f"{path}: line {lines[bad + 1]}: time does not increase "
+            f"(line {lines[bad]} has the same or a later time)"
+        )
+    return gps_ns
+
+
 def read_csv_trajectory(
     config: TrajectoryConfig,
     *,
@@ -185,44 +235,7 @@ def read_csv_trajectory(
     header, rows, lines = _read_table(data, path)
     columns = config.columns or canonical_columns(config.time_base, header, path)
 
-    base = TimeBase(config.time_base)
-    time_format = TimeFormat(columns.time.format)
-    times = _column(header, rows, columns.time.column, path)
-    for i, text in enumerate(times):
-        if not text.strip():
-            raise IngestError(f"{path}: line {lines[i]}: the time is missing")
-    weeks = (
-        _column(header, rows, columns.time.week_column, path) if columns.time.week_column else None
-    )
-    offset_ns = 0
-    if config.clock_offset_s is not None:
-        offset_ns = decimal_seconds_to_ns(repr(config.clock_offset_s))
-    boot_ns = (
-        datetime_to_gps_ns(config.boot_epoch_utc, leap_seconds) if config.boot_epoch_utc else None
-    )
-    try:
-        gps_ns = parse_log_times(
-            times,
-            base,
-            time_format,
-            weeks=weeks,
-            boot_epoch_gps_ns=boot_ns,
-            clock_offset_ns=offset_ns,
-            leap_seconds=leap_seconds,
-        )
-    except (TimestampError, LeapSecondError) as exc:
-        message = str(exc)
-        if message.startswith("row "):
-            row_text, _, rest = message.partition(": ")
-            message = f"line {lines[int(row_text[4:])]}: {rest}"
-        raise IngestError(f"{path}: column {columns.time.column!r}: {message}") from exc
-    steps = np.diff(gps_ns)
-    if np.any(steps <= 0):
-        bad = int(np.flatnonzero(steps <= 0)[0])
-        raise IngestError(
-            f"{path}: line {lines[bad + 1]}: time does not increase "
-            f"(line {lines[bad]} has the same or a later time)"
-        )
+    gps_ns = read_time_column(header, rows, lines, columns.time, config, path, leap_seconds)
 
     lat = _quantity(header, rows, lines, columns.lat, Dimension.ANGLE, path)
     lon = _quantity(header, rows, lines, columns.lon, Dimension.ANGLE, path)

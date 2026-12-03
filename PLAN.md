@@ -24,7 +24,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 8 | Terrain, line of sight, diffraction and buildings | Merged; CI passed on Windows and Linux (2026-11-30, run 46395786405), including the terrain frozen checks. Local Linux gate passes with reference data; verification matrix 121/121. Choices in [0017](docs/decisions/0017-terrain-composite-and-gdal.md) and [0019](docs/decisions/0019-stage-8-terrain-choices.md); P.528 heights open to review (ISSUE-012) |
 | 9 | Additional models: ITM and two-ray | Merged; CI passed on Windows and Linux (2026-11-30, run 46403322522), including the ITM and two-ray frozen checks. Local Linux gate passes with reference data; verification matrix 126/126. Choices in [0021](docs/decisions/0021-itm-and-two-ray.md), several open to owner review (ITM defaults, curvature bound, P.528-5 eq. 75 vertical phase) |
 | 10 | Scale and performance | Merged; CI passed on Windows and Linux (2026-12-03, run 47094202220), including the benchmarks and the frozen parallel run. Local Linux gate passes with reference data, including the frozen parallel run and the 4-hour benchmarks; verification matrix 131/131. Choices in [0022](docs/decisions/0022-scale-and-performance.md) (items 3 to 8 open to owner review), measurements in [performance.md](docs/performance.md) |
-| 11 | Exports and measured-data comparison | Not started |
+| 11 | Exports and measured-data comparison | Merged; CI not yet run on Windows or Linux at the merge. Local Linux gate passes with reference data, including the frozen export test; verification matrix 145/145. Choices in [0023](docs/decisions/0023-exports-and-measured-data.md) (items 5 to 12 open to owner review). ISSUE-012 stays open: there is no measured air-ground data yet |
 | 12 | Local server and tile pipeline | Not started |
 | 13 | Viewer | Not started |
 | 14 | Packaging, documentation and release | Not started |
@@ -62,6 +62,7 @@ A stage is complete only when all of the following hold:
 - Every exit criterion listed for the stage passes in CI.
 - The full test suite from all earlier stages still passes.
 - `ruff`, `mypy --strict` and the offline guard pass.
+- `bench` criteria are optional and do not hold up a gate (owner, 2026-12-03).
 - Coverage of the packages touched by the stage is at least 90 % of lines.
   Coverage is a floor, not a goal; the reference tests are what matter.
 - The Status table and `docs/verification-status.md` are updated.
@@ -83,7 +84,7 @@ branch.
 | `construct` | Synthetic scenario with an answer known by construction | Closed-form geometry or physics |
 | `golden` | Stored run re-computed and compared | Previously reviewed output |
 | `e2e` | CLI or browser driven end to end | Combination of the above |
-| `bench` | Timing and memory budgets | Stated budgets |
+| `bench` | Timing and memory budgets. Optional: run by hand with `--bench`, never in CI or the stage gate (owner, 2026-12-03; decision 0022) | Stated budgets |
 | `frozen` | Runs the built Windows executable as a subprocess | Same expected values as the unfrozen tests |
 
 ### Rules for expected values
@@ -506,12 +507,12 @@ multipath are covered.
 
 **Exit criteria (automated)**
 - `e2e`: serial and parallel runs of the same scenario are byte-identical.
-- `bench`: a 4-hour synthetic log at 100 Hz, two links, free space, completes
+- `bench` (optional): a 4-hour synthetic log at 100 Hz, two links, free space, completes
   within a budget set from the first measurement and then held as a
   regression limit (record the machine).
-- `bench`: the same log with a terrain model at a 1 s analysis step completes
+- `bench` (optional): the same log with a terrain model at a 1 s analysis step completes
   within its own recorded budget.
-- `bench`: peak memory stays under a stated limit for the 4-hour case.
+- `bench` (optional): peak memory stays under a stated limit for the 4-hour case.
 - `unit`: envelope pyramids contain the true minimum and maximum of every bin.
 - `golden`: all golden runs unchanged.
 
@@ -524,6 +525,7 @@ recorded signal levels.
 - Exports: Parquet, CSV, GeoPackage track, CZML, KML, outage intervals,
   link budget at a selected time, plots.
 - Measured-value ingestion (RSSI or SNR columns) and comparison statistics.
+- `tracks.parquet` and `measured.parquet` in the run folder (decision 0023).
 
 **Exit criteria (automated)**
 - `e2e`: each export is re-read with an independent library (GDAL for
@@ -561,7 +563,7 @@ recorded signal levels.
   step and states which step it returned.
 - `e2e`: tiles generated from a synthetic DEM and image form a complete
   pyramid; a sampled tile decodes to the expected height or colour.
-- `bench`: a time-series request over a 4-hour run returns within a stated
+- `bench` (optional): a time-series request over a 4-hour run returns within a stated
   budget using the envelope pyramid.
 
 ## Stage 13: Viewer

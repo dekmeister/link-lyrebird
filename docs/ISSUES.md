@@ -324,6 +324,10 @@ with a yardstick (free space + absorption + P.526 section 4.5), itself an
 approximation not validated for air-ground paths, so the figures are
 disagreements, not errors.
 
+Stage 11 (2026-12-03): the comparison tool exists (`links[].measured` and
+`lyrebird export comparison`, decision 0023), but there is no measured
+air-ground data to use it on yet, so this stays open.
+
 To settle: compare with measured air-ground data over real terrain (Stage 11
 measured-data comparison), or with a full-wave or parabolic-equation
 reference. The study script takes new options and shapes; rerun it and update

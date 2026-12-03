@@ -2,9 +2,11 @@
 
 A run is a folder holding ``results.parquet`` (one row per link per analysis
 step), ``envelopes.parquet`` (minimum and maximum envelopes of the results, for
-plotting; decision 0022) and ``manifest.json``. It is immutable: writing refuses an existing
-folder, and the manifest is written last, so a folder with a manifest is
-complete.
+plotting; decision 0022), ``tracks.parquet`` (each moving platform's position
+and attitude per analysis step), ``measured.parquet`` if a link declares
+measured data (both decision 0023) and ``manifest.json``. It is immutable:
+writing refuses an existing folder, and the manifest is written last, so a
+folder with a manifest is complete.
 
 The manifest records the scenario as run, a SHA-256 of every input file,
 the software versions, each model's standard and implementation, the
@@ -26,6 +28,8 @@ from link_lyrebird.results.table import ResultsTable
 
 RESULTS_FILE = "results.parquet"
 ENVELOPES_FILE = "envelopes.parquet"
+TRACKS_FILE = "tracks.parquet"
+MEASURED_FILE = "measured.parquet"
 MANIFEST_FILE = "manifest.json"
 
 
@@ -38,6 +42,9 @@ def write_run(
     table: ResultsTable,
     manifest: dict[str, object],
     run_time: datetime | None = None,
+    *,
+    tracks: ResultsTable | None = None,
+    measured: ResultsTable | None = None,
 ) -> Path:
     """Write a new run folder; returns the manifest path."""
     run_id = str(manifest["run_id"])
@@ -67,6 +74,18 @@ def write_run(
         "meaning": "smallest (_low_) and largest (_high_) value of each plotted series over "
         "each bin of consecutive steps; for display only (design doc 11.4)",
     }
+    for key, name, extra in (
+        ("tracks", TRACKS_FILE, tracks),
+        ("measured", MEASURED_FILE, measured),
+    ):
+        if extra is not None:
+            write_parquet(extra, folder / name, {"lyrebird_run_id": run_id})
+            stored[key] = {
+                "file": name,
+                "sha256": _sha256(folder / name),
+                "rows": extra.rows,
+                "columns": {c.name: c.description for c in extra.columns},
+            }
     when = run_time or datetime.now(UTC)
     stored["run_time_utc"] = when.astimezone(UTC).isoformat().replace("+00:00", "Z")
     manifest_path = folder / MANIFEST_FILE
@@ -121,3 +140,24 @@ def read_envelopes(folder: Path) -> ResultsTable:
     if "envelopes" not in manifest:
         raise RunFolderError(f"{folder}: the run was written before envelopes were stored")
     return _read_table(folder, ENVELOPES_FILE, manifest["envelopes"], manifest.get("run_id"))
+
+
+def read_tracks(folder: Path) -> ResultsTable:
+    """Read a run's platform tracks, checking the file against the manifest's hash.
+
+    A run written before Stage 11 has none; :func:`read_run` still reads it.
+    """
+    manifest = _read_manifest(folder)
+    if "tracks" not in manifest:
+        raise RunFolderError(
+            f"{folder}: the run was written before platform tracks were stored; run it again"
+        )
+    return _read_table(folder, TRACKS_FILE, manifest["tracks"], manifest.get("run_id"))
+
+
+def read_measured_steps(folder: Path) -> ResultsTable | None:
+    """Read a run's measured values per step, or None if no link declares measured data."""
+    manifest = _read_manifest(folder)
+    if "measured" not in manifest:
+        return None
+    return _read_table(folder, MEASURED_FILE, manifest["measured"], manifest.get("run_id"))

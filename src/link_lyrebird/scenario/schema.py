@@ -576,12 +576,47 @@ AntennaRef = Annotated[
 ]
 
 
+class MeasuredValue(_Model):
+    """The measured column: what it is, and its unit (decision 0023)."""
+
+    column: ColumnName
+    quantity: Literal["rx_power", "snr"]
+    """``rx_power``: power at the receiver input (design doc 6.1); ``snr``: the SNR of 6.2."""
+    unit: Literal["dBm", "dBW", "dB"]
+
+    @model_validator(mode="after")
+    def _unit_matches(self) -> MeasuredValue:
+        allowed = ("dB",) if self.quantity == "snr" else ("dBm", "dBW")
+        if self.unit not in allowed:
+            raise ValueError(f"{self.quantity} is given in {' or '.join(allowed)}, not {self.unit}")
+        return self
+
+
+class Measured(_Model):
+    """Recorded signal levels to compare with the link's prediction (decision 0023)."""
+
+    path: ScenarioPath
+    time_base: Literal["UTC", "GPS", "boot"]
+    boot_epoch_utc: UtcTimestamp | None = None
+    clock_offset_s: Annotated[Duration_s | None, Field(alias="clock_offset")] = None
+    """Added to every log time: true time = log time + clock_offset (design doc 3.2)."""
+    time: TimeColumn
+    value: MeasuredValue
+
+    @model_validator(mode="after")
+    def _boot(self) -> Measured:
+        if (self.time_base == "boot") != (self.boot_epoch_utc is not None):
+            raise ValueError("boot_epoch_utc is required for, and only for, time_base boot")
+        return self
+
+
 class Link(_Model):
     id: Identifier
     tx: AntennaRef
     rx: AntennaRef
     frequency_hz: Annotated[Frequency_hz, Field(alias="frequency")]
     propagation: Propagation
+    measured: Measured | None = None
 
     @field_validator("frequency_hz")
     @classmethod

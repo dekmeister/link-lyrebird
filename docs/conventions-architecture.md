@@ -77,6 +77,7 @@ All internal values are SI in float64, and all logarithmic values name their ref
 - Losses are positive dB numbers. Gains are signed.
 - Powers are summed in linear watts. dB values are never averaged directly; any aggregation states whether it is linear-mean, minimum or maximum.
 - Dimensionless values (such as the k-factor) and values whose key names their unit (such as `time_percent`) are written as bare numbers. Unit symbols are case-sensitive (decision 0006).
+- One exception to not averaging dB values: the bias, RMS error and standard deviation of a comparison with measured levels are formed over the per-step residuals (measured minus predicted) in dB. The step values being compared are still averaged in linear units, and the output says how each figure was formed (decision 0023).
 
 ### Time
 
@@ -404,6 +405,7 @@ links:
 - Timestamps are ISO 8601 in UTC and end in `Z` or `+00:00` (decision 0006).
 - A default applies only where this document states one, such as the k-factor (section 7) and the cross-polar limit (section 5) (decision 0006).
 - The scenario block gives the gap limit (required), and may give the fast step, the analysis step and the leap-second options; their defaults are in decisions 0010, 0011 and 0013.
+- A link may have a `measured` block naming a log of recorded signal levels: its path, time base, optional clock offset, time column, and one value column that is received power (dBm or dBW) or SNR (dB). An uncalibrated column is refused (decision 0023).
 
 ## 10. Propagation model interface
 
@@ -570,6 +572,8 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 - A run is immutable. Changing anything produces a new run.
 - The run folder holds `results.parquet` and `manifest.json`. The worst and best rows store the terms of the sample where each occurred, in columns named `_at_min` and `_at_max`. A row's flags are a list of names that the manifest explains, and the run identifier is derived from the hashes of the inputs and the software versions (decision 0013).
 - The run folder also holds `envelopes.parquet`: for each link, bins of 16, 64, 256 and so on consecutive steps with the smallest and largest value of each plotted series, the number of missing steps and the flags. Its hash is in the manifest (decision 0022).
+- The run folder also holds `tracks.parquet`: each moving platform's WGS 84 position (ellipsoidal height) and body-to-NED quaternion at every step centre, with nulls where the log has a gap. The quaternion components are the only float columns with no unit suffix. Fixed platforms, lever arms, mountings and the leap-second entries used are in the manifest (decision 0023).
+- If a link declares measured data, the run folder also holds `measured.parquet`: the number of measured samples in each step's window and their smallest, linear-mean and largest value. A step with none is null; measured values are never interpolated (decision 0023).
 
 ### Exports
 
@@ -581,8 +585,16 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 | Link budget at a selected time | CSV, PDF | Reports and review |
 | Outage intervals | CSV | Start, end and duration of every period below threshold |
 | Plots | PNG, SVG | Documents |
+| Measured comparison | CSV, JSON | Per-step residuals and their statistics |
 
 - Every export embeds or accompanies the run identifier, so a figure in a report can be traced to its manifest.
+- An export reads only the run folder, never overwrites a file and gives the same bytes when repeated (decision 0023).
+- The GeoPackage has one point per link per step per moving platform, at the platform's reference point, in EPSG:4979 with every results column as an attribute (decision 0023).
+- CZML holds positions, orientations, antenna positions and link lines coloured by margin band, and no margin numbers, because clients interpolate sampled numbers. Its orientation turns Cesium's model axes (x forward, z up) to Earth-fixed axes (decision 0023).
+- KML altitudes are heights above the EGM96 geoid (OGC KML 2.3 section 6.2), so the KML export requires an EGM96 grid and applies H = h - N (decision 0023).
+- The link budget at a time is that of the nearest stored step, and the output states the step and its time (decision 0023).
+- An outage is a run of steps whose margin is strictly below the threshold, from the start of the first step's window to the end of the last one's. Crossings are not interpolated, and missing steps form `no_data` intervals that are never counted as outage (decision 0023).
+- A comparison's residual is measured minus predicted, from step means over the same window; steps left out are counted by reason (decision 0023).
 
 ## 14. Verification approach
 
@@ -615,7 +627,9 @@ The project is licensed Apache-2.0 (decision 0005), with only permissively licen
 | PROJ, pyproj | Datum transformations, geodesics | MIT | Core |
 | GDAL (through rasterio and pyogrio wheels) | DEM and imagery (rasterio); GeoPackage and GeoJSON buildings (pyogrio) | MIT, BSD-3-Clause (rasterio), MIT (pyogrio); decision 0017 | Core |
 | Apache Arrow (pyarrow) | Parquet results | Apache-2.0 | Core |
+| matplotlib (with Pillow and others) | Plots and the link budget PDF | matplotlib licence (PSF-style); Pillow MIT-CMU by reviewed override; decision 0023 | Core |
 | CesiumJS | 3D viewer | Apache-2.0 | Viewer |
+| pandas, jsonschema | Independent readers in the export tests | BSD-3-Clause, MIT; decision 0023 | Development only |
 | NTIA P.528 and ITM | Propagation reference implementations | NTIA terms, US government work | Core, wrapped |
 | pycraf | ITU-R P.452 implementation | GPL-3 ([source](https://ars.copernicus.org/articles/16/177/2018/ars-16-177-2018.pdf)) | Not in core; cross-check in tests or optional plugin |
 | ITU-Rpy | Slant-path atmospheric models | MIT | Optional, later |

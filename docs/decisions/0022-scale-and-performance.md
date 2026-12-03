@@ -60,3 +60,10 @@ folder, with no place for the plotting envelopes of 11.4.
 - Reading logs is not split, and is most of a free-space run's time.
 - Each worker process takes memory of its own; `--jobs` limits it.
 - Measurements are in `docs/performance.md`.
+
+## Amendment (owner, 2026-12-03)
+
+The benchmarks are optional. They are not run in CI and are not part of the
+stage gate. `pytest` skips them unless `--bench` is given; the budgets and the
+tests stay for use by hand. A slowdown or a rise in memory is therefore not
+caught automatically.

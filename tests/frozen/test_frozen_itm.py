@@ -43,7 +43,13 @@ def _run_both(frozen_exe: Path, folder: Path, path: Path) -> tuple[dict[str, Any
     )
     assert result.returncode == 0, result.stderr
     output = compute_run(load_scenario(path))
-    write_run(folder / "unfrozen", output.table, output.manifest)
+    write_run(
+        folder / "unfrozen",
+        output.table,
+        output.manifest,
+        tracks=output.tracks,
+        measured=output.measured,
+    )
     a = (folder / "frozen" / "results.parquet").read_bytes()
     b = (folder / "unfrozen" / "results.parquet").read_bytes()
     assert a == b

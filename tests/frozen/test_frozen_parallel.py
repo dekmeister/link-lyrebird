@@ -48,7 +48,13 @@ def test_parallel_run_from_executable_is_byte_identical(
     )
     assert result.returncode == 0, result.stderr
     output = compute_run(load_scenario(path), jobs=1)
-    write_run(folder / "unfrozen", output.table, output.manifest)
+    write_run(
+        folder / "unfrozen",
+        output.table,
+        output.manifest,
+        tracks=output.tracks,
+        measured=output.measured,
+    )
     for name in ("results.parquet", "envelopes.parquet"):
         frozen = (folder / "frozen" / name).read_bytes()
         assert frozen == (folder / "unfrozen" / name).read_bytes()

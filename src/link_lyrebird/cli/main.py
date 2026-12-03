@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from link_lyrebird import __version__
+from link_lyrebird.cli.export import add_export_parser, run_export
 
 if TYPE_CHECKING:
     from link_lyrebird.units import FloatArray
@@ -129,17 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
         "process takes memory",
     )
 
-    export = commands.add_parser("export", help="export a run folder")
-    formats = export.add_subparsers(dest="format", metavar="FORMAT", required=True)
-    export_csv = formats.add_parser(
-        "csv",
-        help="results as CSV, one row per link per analysis step",
-        description="Write a run's results as CSV, with the run identifier in the first "
-        "column. Missing values are empty cells. Writes to standard output unless --out names "
-        "a file; the run folder itself is never changed.",
-    )
-    export_csv.add_argument("run", type=Path, help="run folder")
-    export_csv.add_argument("--out", type=Path, default=None, help="CSV file to create")
+    add_export_parser(commands)
     return parser
 
 
@@ -156,7 +147,13 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
         scenario = load_scenario(scenario_path)
         output = compute_run(scenario, jobs=jobs)
         folder = out if out is not None else scenario.source.parent / "runs" / output.run_id
-        manifest = write_run(folder, output.table, output.manifest)
+        manifest = write_run(
+            folder,
+            output.table,
+            output.manifest,
+            tracks=output.tracks,
+            measured=output.measured,
+        )
     except ScenarioError as exc:
         print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)
         for issue in exc.issues:
@@ -177,30 +174,6 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
             sort_keys=True,
         )
     )
-    return EXIT_OK
-
-
-def _export_csv(run_folder: Path, out: Path | None) -> int:
-    from link_lyrebird.results import RunFolderError, read_run, results_csv
-
-    try:
-        table, manifest = read_run(run_folder)
-    except RunFolderError as exc:
-        print(f"cannot export: {exc}", file=sys.stderr)
-        return EXIT_INVALID_INPUT
-    text = results_csv(table, str(manifest["run_id"]))
-    if out is None:
-        # Bytes, so Windows does not turn the line ends into CRLF.
-        sys.stdout.flush()
-        sys.stdout.buffer.write(text.encode("utf-8"))
-        sys.stdout.buffer.flush()
-        return EXIT_OK
-    try:
-        with out.open("x", encoding="utf-8", newline="") as handle:
-            handle.write(text)
-    except OSError as exc:
-        print(f"cannot export: {out}: {exc.strerror or exc}", file=sys.stderr)
-        return EXIT_INVALID_INPUT
     return EXIT_OK
 
 
@@ -502,6 +475,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "run":
         return _run(args.scenario, args.out, args.jobs)
     if args.command == "export":
-        return _export_csv(args.run, args.out)
+        return run_export(args)
     parser.print_help()
     return EXIT_OK

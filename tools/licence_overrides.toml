@@ -26,3 +26,9 @@ licence = "MPL-2.0"
 category = "weak_copyleft"
 allowed_groups = ["core"]
 reason = "Pulled in by pyproj (MIT), which imports it whenever pyproj is imported and uses it only to give PROJ's curl a CA bundle for network grid downloads; link-lyrebird switches PROJ networking off (decision 0007). Used unmodified. MPL-2.0 is file-level copyleft: distributing it needs its licence text and a pointer to its source (Stage 14 notices). See decision 0002 and ISSUE-001."
+
+[package.pillow]
+licence = "MIT-CMU"
+category = "permissive"
+allowed_groups = ["core"]
+reason = "Required by matplotlib. LICENSE in the 13.0.0 wheel: permission to use, copy, modify and distribute if the notices are kept and the authors' names are not used in advertising. The same file lists the bundled libraries: FreeType is taken under the FreeType License, not GPL-2.0 (credit it in the documentation), and liblzma is public domain (the GPL and LGPL parts of XZ Utils are its tools, scripts and build files). Override approved by the project owner, 2026-12-03; the whole LICENSE file goes in the Stage 14 notices. See docs/decisions/0023-exports-and-measured-data.md."

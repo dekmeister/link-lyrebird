@@ -16,6 +16,10 @@ downlink. Times include writing the run folder.
 | Free space, default analysis step (2 880 002 rows) | 1 | 42.2 s | 3082 MiB |
 | P.528 with P.526 over a 30 m DEM, 1 s analysis step (28 802 rows) | 4 | 180.7 s | 1552 MiB |
 
+Stage 11 also writes `tracks.parquet` (decision 0023). One run on the same day,
+with temporary files on disk instead of tmpfs: free space 52.3 s and 3460 MiB,
+terrain 187.5 s and 1533 MiB.
+
 In the terrain case each of the 4 workers also held about 190 MiB (sampled
 every 5 s). On a machine with many processors, allow for that per worker or
 set `--jobs`.

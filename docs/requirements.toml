@@ -822,3 +822,89 @@ id = "CONV-13.1-07"
 section = "13.1"
 stage = 10
 text = "The run folder also holds `envelopes.parquet`"
+
+# Stage 11: exports and measured-data comparison
+
+[[requirement]]
+id = "CONV-12.3-01"
+section = "12.3"
+stage = 11
+text = "The core writes CZML for platform paths, orientations and link lines. Link lines are coloured by margin and marked where flagged."
+
+[[requirement]]
+id = "CONV-13.1-08"
+section = "13.1"
+stage = 11
+text = "The run folder also holds `tracks.parquet`: each moving platform's WGS 84 position (ellipsoidal height) and body-to-NED quaternion at every step centre, with nulls where the log has a gap. The quaternion components are the only float columns with no unit suffix. Fixed platforms, lever arms, mountings and the leap-second entries used are in the manifest (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.1-09"
+section = "13.1"
+stage = 11
+text = "If a link declares measured data, the run folder also holds `measured.parquet`: the number of measured samples in each step's window and their smallest, linear-mean and largest value. A step with none is null; measured values are never interpolated (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-02"
+section = "13.2"
+stage = 11
+text = "Time series | CSV, Parquet | Analysis in Python, MATLAB or a spreadsheet"
+
+[[requirement]]
+id = "CONV-13.2-03"
+section = "13.2"
+stage = 11
+text = "The GeoPackage has one point per link per step per moving platform, at the platform's reference point, in EPSG:4979 with every results column as an attribute (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-04"
+section = "13.2"
+stage = 11
+text = "CZML holds positions, orientations, antenna positions and link lines coloured by margin band, and no margin numbers, because clients interpolate sampled numbers. Its orientation turns Cesium's model axes (x forward, z up) to Earth-fixed axes (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-05"
+section = "13.2"
+stage = 11
+text = "KML altitudes are heights above the EGM96 geoid (OGC KML 2.3 section 6.2), so the KML export requires an EGM96 grid and applies H = h - N (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-06"
+section = "13.2"
+stage = 11
+text = "The link budget at a time is that of the nearest stored step, and the output states the step and its time (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-07"
+section = "13.2"
+stage = 11
+text = "Plots | PNG, SVG | Documents"
+
+[[requirement]]
+id = "CONV-13.2-08"
+section = "13.2"
+stage = 11
+text = "An export reads only the run folder, never overwrites a file and gives the same bytes when repeated (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-09"
+section = "13.2"
+stage = 11
+text = "An outage is a run of steps whose margin is strictly below the threshold, from the start of the first step's window to the end of the last one's. Crossings are not interpolated, and missing steps form `no_data` intervals that are never counted as outage (decision 0023)."
+
+[[requirement]]
+id = "CONV-13.2-10"
+section = "13.2"
+stage = 11
+text = "A comparison's residual is measured minus predicted, from step means over the same window; steps left out are counted by reason (decision 0023)."
+
+[[requirement]]
+id = "CONV-3.1-07"
+section = "3.1"
+stage = 11
+text = "One exception to not averaging dB values: the bias, RMS error and standard deviation of a comparison with measured levels are formed over the per-step residuals (measured minus predicted) in dB. The step values being compared are still averaged in linear units, and the output says how each figure was formed (decision 0023)."
+
+[[requirement]]
+id = "CONV-9.1-07"
+section = "9.1"
+stage = 11
+text = "A link may have a `measured` block naming a log of recorded signal levels: its path, time base, optional clock offset, time column, and one value column that is received power (dBm or dBW) or SNR (dB). An uncalibrated column is refused (decision 0023)."
