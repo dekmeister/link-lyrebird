@@ -399,7 +399,9 @@ def check(
     for group in sorted(requirements):
         seen: set[NormalizedName] = set()
         queue: list[tuple[Requirement, str]] = [
-            (Requirement(spec), "pyproject.toml") for spec in requirements[group]
+            (req, "pyproject.toml")
+            for req in map(Requirement, requirements[group])
+            if _marker_applies(req.marker, ())
         ]
         while queue:
             req, parent = queue.pop(0)

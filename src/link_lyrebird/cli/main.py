@@ -153,6 +153,20 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--tiles", type=Path, default=None, help="folder made by lyrebird tiles")
     serve.add_argument("--port", type=int, default=0, help="port (default: a free one)")
 
+    view = commands.add_parser(
+        "view",
+        help="open a stored run in the viewer",
+        description="Open the viewer on a run folder. Without one, a start page lists the runs "
+        "in ./runs; so does lyrebird with no arguments. Nothing is computed. The viewer's own "
+        "settings are kept in a file of the user's.",
+    )
+    view.add_argument("run", type=Path, nargs="?", default=None, help="run folder")
+    view.add_argument("--tiles", type=Path, default=None, help="folder made by lyrebird tiles")
+    view.add_argument(
+        "--browser", action="store_true", help="use the default browser, not a window"
+    )
+    view.add_argument("--port", type=int, default=0, help="port (default: a free one)")
+
     add_export_parser(commands)
     return parser
 
@@ -231,14 +245,13 @@ def _tiles(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from link_lyrebird.resources import ResourceError, viewer_bundle
+    from link_lyrebird.cli.view import make_server
+    from link_lyrebird.resources import ResourceError
     from link_lyrebird.results import RunFolderError
-    from link_lyrebird.server import LocalServer, RunApi, ServerError
+    from link_lyrebird.server import ServerError
 
     try:
-        if args.tiles is not None and not (args.tiles / "tiles.json").is_file():
-            raise ServerError(f"{args.tiles}: not a complete tile folder (no tiles.json)")
-        server = LocalServer(RunApi(args.run), viewer_bundle(), args.tiles, port=args.port)
+        server = make_server(args.run, args.tiles, args.port)
     except (ServerError, RunFolderError, ResourceError) as exc:
         print(f"cannot serve: {exc}", file=sys.stderr)
         return EXIT_INVALID_INPUT
@@ -550,9 +563,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run(args.scenario, args.out, args.jobs)
     if args.command == "tiles":
         return _tiles(args)
+    if args.command == "view" or args.command is None:
+        from link_lyrebird.cli.view import run_view
+
+        if args.command is None:
+            return run_view(None, None, browser=False, port=0)
+        return run_view(args.run, args.tiles, browser=args.browser, port=args.port)
     if args.command == "serve":
         return _serve(args)
     if args.command == "export":
         return run_export(args)
-    parser.print_help()
-    return EXIT_OK
+    raise AssertionError(f"no such command: {args.command}")  # pragma: no cover - argparse

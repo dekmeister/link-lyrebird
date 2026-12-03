@@ -24,6 +24,7 @@ For the viewer, made by the core from the run folder (``results.display``; decis
 - ``flags``: every flag interval of the run.
 - ``summary?link=``: margin states, outages and totals, from the worst margin.
 - ``platforms?time=``: each platform's stored position and attitude at a step.
+- ``tiles``: whether the display tiles were made from the DEM the run used.
 - ``patterns?antenna=`` and ``buildings``: the stored display tables. ``columns`` is
   null, with the reason, where the run has none.
 
@@ -172,8 +173,9 @@ class RunApi:
     Every data file is checked against the manifest's hashes when this is made.
     """
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, tiles: Path | None = None) -> None:
         self.folder = folder
+        self.tiles = tiles
         manifest: dict[str, Any] = dict(verify_run(folder))
         # A run's links and clock, without loading its results table.
         self.run = RunData(folder, ResultsTable(()), manifest)
@@ -217,6 +219,7 @@ class RunApi:
                 "platforms": self._platforms,
                 "patterns": self._patterns,
                 "buildings": self._buildings,
+                "tiles": self._tiles,
             }.get(path)
             if handler is None:
                 return error(HTTPStatus.NOT_FOUND, f"no such resource: /api/{path}")
@@ -479,6 +482,25 @@ class RunApi:
 
     def _buildings(self, query: dict[str, str]) -> object:
         return self._stored("buildings")
+
+    def _tiles(self, query: dict[str, str]) -> object:
+        """``same_dem`` is null where there is nothing to compare."""
+        used = [f["sha256"] for f in self.run.manifest["inputs"] if f["role"] == "dem"]
+        terrain = None
+        if self.tiles is not None:
+            try:
+                record = json.loads((self.tiles / "tiles.json").read_text(encoding="utf-8"))
+                terrain = record["terrain"]
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise RequestError(f"{self.tiles}: tiles.json cannot be read: {exc}") from exc
+        same = None if terrain is None or not used else terrain["sha256"] == used[0]
+        return {
+            "run_id": self.run.run_id,
+            "tiles": self.tiles is not None,
+            "terrain": terrain is not None,
+            "run_has_dem": bool(used),
+            "same_dem": same,
+        }
 
     def _measured(self, link_id: str, first: int, last: int) -> object:
         with_measured = [str(k["id"]) for k in self.run.links if k.get("measured") is not None]

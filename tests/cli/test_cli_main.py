@@ -23,9 +23,18 @@ def test_version_flag_prints_version(capsys: pytest.CaptureFixture[str]) -> None
 
 
 @pytest.mark.unit
-def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.req("CONV-12.7-07")
+def test_no_arguments_opens_the_viewer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Until Stage 13 this printed the help (design doc 12.7; decision 0025)."""
+    calls: list[tuple[object, ...]] = []
+
+    def opened(run: object, tiles: object, *, browser: bool, port: int) -> int:
+        calls.append((run, tiles, browser, port))
+        return 0
+
+    monkeypatch.setattr("link_lyrebird.cli.view.run_view", opened)
     assert main([]) == 0
-    assert capsys.readouterr().out.startswith("usage: lyrebird")
+    assert calls == [(None, None, False, 0)]
 
 
 @pytest.mark.unit

@@ -919,7 +919,7 @@ text = "A small Python server binds to 127.0.0.1 only and serves the viewer bund
 id = "CONV-12.1-04"
 section = "12.1"
 stage = 12
-text = "The server refuses a request whose `Host` header does not name it, answers only GET and HEAD, and serves files only from the viewer bundle and the tile folder (decision 0024)."
+text = "The server refuses a request whose `Host` header does not name it, answers only GET and HEAD apart from its settings route, and serves files only from the viewer bundle and the tile folder (decision 0024)."
 
 [[requirement]]
 id = "CONV-12.1-05"
@@ -1090,3 +1090,9 @@ id = "CONV-13.1-12"
 section = "13.1"
 stage = 13
 text = "With P.526, the results hold the distance and the diffraction parameter of the Bullington point (decision 0025)."
+
+[[requirement]]
+id = "CONV-12.1-06"
+section = "12.1"
+stage = 13
+text = "The one route that writes is `PUT /api/settings`. It accepts a JSON object from the server's own pages only, with a fixed list of keys, and stores it in a file of the user's. The default build has no key for a token (decision 0025)."

@@ -50,3 +50,9 @@ licence = "MPL-2.0"
 category = "weak_copyleft"
 allowed_groups = ["viewer-build"]
 reason = "Accessibility checks in the browser tests only; never in a bundle. LICENSE in the 4.14.1 package is MPL-2.0. In the Stage 13 plan the owner approved on 2026-12-03. See docs/decisions/0025-viewer.md."
+
+[package.clr-loader]
+licence = "MIT"
+category = "permissive"
+allowed_groups = ["core"]
+reason = "Declares no licence in its metadata; the LICENSE file in the 0.3.1 wheel is MIT. Required by pythonnet for the embedded window, on Windows only. In the Stage 13 plan the owner approved on 2026-12-03. See docs/decisions/0025-viewer.md."

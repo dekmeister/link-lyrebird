@@ -513,7 +513,8 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 - A small Python server binds to 127.0.0.1 only and serves the viewer bundle, the run data and the map tiles.
 - CesiumJS and all other front-end assets are vendored in the repository build. Nothing is loaded from a CDN.
 - In the default build, Cesium's online services (Cesium ion terrain, default imagery, geocoder) are compiled out, not just switched off. A test asserts that the page makes no request to any other host.
-- The server refuses a request whose `Host` header does not name it, answers only GET and HEAD, and serves files only from the viewer bundle and the tile folder (decision 0024).
+- The server refuses a request whose `Host` header does not name it, answers only GET and HEAD apart from its settings route, and serves files only from the viewer bundle and the tile folder (decision 0024).
+- The one route that writes is `PUT /api/settings`. It accepts a JSON object from the server's own pages only, with a fixed list of keys, and stores it in a file of the user's. The default build has no key for a token (decision 0025).
 - The API returns stored values in stored units, found by column name, and never interpolates. A missing value is null and an infinity is text. A response to a time names the step it used and that step's time (decision 0024).
 
 ### Terrain and imagery

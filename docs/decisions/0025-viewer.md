@@ -28,7 +28,10 @@ design doc holds, except where the owner ruled otherwise.
    display, and puts boresights in the CZML.
 6. **Window (owner).** pywebview on Windows, with `--browser`. Its dependency
    `clr_loader` declares no licence in its metadata; the LICENSE file in the 0.3.1
-   wheel is MIT.
+   wheel is MIT. `pywebview` 6.2.1 is BSD-3-Clause and carries the WebView2 SDK
+   libraries, whose LICENSE.txt (NuGet package 1.0.4370.26, read 2026-12-03) is a
+   BSD-style Microsoft licence. `bottle` and `proxy_tools` are MIT, `pythonnet` is MIT,
+   `cffi` is MIT-0 and `pycparser` is BSD-3-Clause.
 7. **No arguments (owner).** A start page that lists the runs in `./runs`.
 8. **Front end (owner, in the plan).** TypeScript without a framework, esbuild, and
    `@cesium/engine` without `@cesium/widgets`. `viewer/package-lock.json` pins every
@@ -83,3 +86,33 @@ design doc holds, except where the owner ruled otherwise.
 | Displayed terms sum within 0.05 dB | 0.05 dB x (rows + 1); unrounded, 1e-9 dB | Each row is rounded to 0.1 dB |
 | No antenna view | A second inspector tab | Design doc 12.4 |
 | Performance checks in CI | Optional `bench` tests | Owner, 2026-12-03 |
+
+18. **Settings.** The server takes a random port, so browser storage would be lost at
+    each start. `GET` and `PUT /api/settings` keep a fixed list of keys in
+    `%APPDATA%/link-lyrebird/viewer.json` (`~/.config` elsewhere). A `PUT` needs this
+    server's `Host` and `Origin` and at most 16 KB of JSON. Only the online build has
+    the key `ion_token`, stored in plain text in that file, readable by its owner only
+    where the system supports it (**review**). Amends decision 0024 item 6.
+19. **Start page.** It lists the complete run folders in `./runs` and opens only those.
+    It uses `./tiles` if that holds a `tiles.json` (**review**: the owner's ruling did
+    not say where the start page gets tiles).
+20. **Display terrain.** `tiles` in the API says whether the tiles were made from the
+    DEM that the run used, by hash.
+
+## Review log
+
+On 2026-12-03 the owner asked Claude to take its recommended decisions where
+confident, without further questions, and to log what matters for review at the
+end. These are in addition to the items marked **review** above.
+
+1. Test changed: the Stage 12 test that forbade the word "cesium" in the default
+   bundle now checks for service addresses and tokens, because the bundle holds CesiumJS.
+2. Test changed: the two CZML band tests use the new margin states (item 15).
+3. Test changed: `lyrebird` with no arguments opens the viewer (design doc 12.7); the
+   test that expected the help text was replaced.
+4. `tools/licence_guard.py` skips a direct requirement whose marker excludes the
+   platform, as it already did for indirect ones. The Windows-only packages were
+   judged separately on 2026-12-03 and all passed; CI on Windows repeats it.
+5. WebView2 switches (item 6): `cli/view.py` passes Chromium switches that stop
+   background requests. They do not control the runtime's own updater, and whether
+   each is honoured can only be checked on a Windows machine with a network monitor.

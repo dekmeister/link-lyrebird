@@ -43,6 +43,7 @@ question. A globe needs a surface everywhere, and a DEM does not cover everywher
    only, no host option, GET and HEAD only, files only from the bundle and the tile
    folder. A request whose `Host` header does not name the server is refused, which
    stops a web page elsewhere from reading a run through DNS rebinding.
+   Amended by decision 0025: `PUT /api/settings` writes the viewer's settings file.
 7. **API values (review).** Stored units (radians, not degrees), by column name. A
    missing value is null; an infinity is the text `"-inf"` or `"inf"`, because JSON
    has none. A long series comes from the stored envelopes. Measured values
