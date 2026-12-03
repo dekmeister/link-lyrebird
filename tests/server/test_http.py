@@ -50,17 +50,20 @@ def ask(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("host", ["0.0.0.0", "", "::", "::1", "192.168.1.10", "localhost"])
+@pytest.mark.req("CONV-12.1-01")
 def test_refuses_any_address_but_loopback(tmp_path: Path, host: str) -> None:
     with pytest.raises(ServerError, match=r"127\.0\.0\.1 only"):
         LocalServer(api, tmp_path, host=host)
 
 
 @pytest.mark.unit
+@pytest.mark.req("CONV-12.1-01")
 def test_binds_to_loopback(server: LocalServer) -> None:
     assert server.socket.getsockname()[0] == "127.0.0.1"
 
 
 @pytest.mark.unit
+@pytest.mark.req("CONV-12.6-02")
 def test_default_policy_permits_loopback_only(server: LocalServer) -> None:
     for path in ("/", "/api/x", "/tiles/terrain/0.terrain", "/missing"):
         policy = ask(server, path)[1]["Content-Security-Policy"]
@@ -72,6 +75,7 @@ def test_default_policy_permits_loopback_only(server: LocalServer) -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("host", ["evil.example", "evil.example:80", "127.0.0.1", "127.0.0.1:1"])
+@pytest.mark.req("CONV-12.1-04")
 def test_refuses_a_request_for_another_host(server: LocalServer, host: str) -> None:
     status, _, body = ask(server, "/", host)
     assert status == 403
@@ -92,6 +96,7 @@ def test_refuses_a_request_for_another_host(server: LocalServer, host: str) -> N
         "/tiles/terrain",
     ],
 )
+@pytest.mark.req("CONV-12.1-04")
 def test_files_outside_the_roots_are_not_served(server: LocalServer, path: str) -> None:
     status, _, body = ask(server, path)
     assert status == 404
@@ -120,6 +125,8 @@ def test_port_in_use_is_an_error(server: LocalServer) -> None:
 
 @pytest.mark.unit
 @pytest.mark.parametrize("value", [None, "", "1", "true", "ON", "On", " on", "online", "yes"])
+@pytest.mark.req("CONV-12.6-07")
+@pytest.mark.req("CONV-12.6-02")
 def test_only_the_documented_value_selects_online(value: str | None, tmp_path: Path) -> None:
     environ = {} if value is None else {build_viewer.OPTION: value}
     assert build_viewer.variant(environ) == "default"

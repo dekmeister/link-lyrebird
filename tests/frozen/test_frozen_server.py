@@ -55,6 +55,8 @@ def _listening(port: int) -> set[str]:
 
 
 @pytest.mark.frozen
+@pytest.mark.req("CONV-12.1-01")
+@pytest.mark.req("CONV-12.7-06")
 def test_server_runs_from_the_executable(frozen_exe: Path, tmp_path: Path) -> None:
     folder = tmp_path / "frozen server ünï"
     folder.mkdir()
@@ -90,6 +92,7 @@ def test_server_runs_from_the_executable(frozen_exe: Path, tmp_path: Path) -> No
 
 
 @pytest.mark.frozen
+@pytest.mark.req("CONV-12.2-01")
 def test_tiles_from_the_executable_match_the_library(frozen_exe: Path, tmp_path: Path) -> None:
     folder = tmp_path / "frozen tiles ünï"
     scenario = build_inputs(folder)
@@ -114,6 +117,7 @@ def test_tiles_from_the_executable_match_the_library(frozen_exe: Path, tmp_path:
 
 
 @pytest.mark.frozen
+@pytest.mark.req("CONV-12.6-02")
 def test_default_bundle_holds_no_online_address(frozen_exe: Path) -> None:
     viewer = frozen_exe.parent / "_internal" / "link_lyrebird" / "server" / "_viewer"
     files = [p for p in viewer.rglob("*") if p.is_file()]

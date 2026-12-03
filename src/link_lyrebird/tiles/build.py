@@ -29,6 +29,7 @@ import numpy.typing as npt
 
 from link_lyrebird import __version__
 from link_lyrebird.geometry.datum import DatumError
+from link_lyrebird.geometry.profile import HeightSampler
 from link_lyrebird.ingest.dem import DemReader, TerrainError, open_dem
 from link_lyrebird.ingest.gis import (
     RemotePathError,
@@ -39,6 +40,8 @@ from link_lyrebird.ingest.gis import (
 from link_lyrebird.scenario.loader import Scenario
 from link_lyrebird.tiles.quantized_mesh import GRID, encode_tile, grid_positions_rad
 from link_lyrebird.tiles.scheme import Bounds, TileRange, covering, level_for, tile_bounds
+
+FloatArray = npt.NDArray[np.float64]
 
 PIXELS = 256
 MAX_TILES = 100_000
@@ -114,7 +117,7 @@ def _levels(bounds: Bounds, native: int, max_zoom: int | None, path: Path) -> li
 
 def _pixel_centres_rad(
     bounds: Bounds,
-) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+) -> tuple[FloatArray, FloatArray]:
     """(lat, lon) of a tile's pixel centres, rows from the north as in an image."""
     f = (np.arange(PIXELS) + 0.5) / PIXELS
     lat = np.radians(bounds.north_deg - f * (bounds.north_deg - bounds.south_deg))
@@ -123,17 +126,42 @@ def _pixel_centres_rad(
     return lat_grid, lon_grid
 
 
+def _inside(bounds: Bounds, lat_rad: FloatArray, lon_rad: FloatArray) -> npt.NDArray[np.bool_]:
+    lat, lon = np.degrees(lat_rad), np.degrees(lon_rad)
+    return np.asarray(
+        (lat >= bounds.south_deg)
+        & (lat <= bounds.north_deg)
+        & (lon >= bounds.west_deg)
+        & (lon <= bounds.east_deg)
+    )
+
+
+def _sample(
+    sampler: HeightSampler, bounds: Bounds, lat_rad: FloatArray, lon_rad: FloatArray
+) -> FloatArray:
+    """Heights inside the raster's extent; NaN outside it.
+
+    Low zoom levels reach around the globe, where a projected DEM's CRS is not
+    defined, so those points are never given to PROJ.
+    """
+    out = np.full(lat_rad.shape, np.nan)
+    inside = _inside(bounds, lat_rad, lon_rad)
+    if inside.any():
+        out[inside] = sampler(lat_rad[inside], lon_rad[inside])
+    return out
+
+
 def _terrain(dem: DemReader, out: Path, max_zoom: int | None) -> dict[str, Any]:
     bounds, spacing_deg = _wgs84_bounds(dem.info.path)
     levels = _levels(bounds, level_for(spacing_deg, GRID - 1), max_zoom, dem.info.path)
     for z, level in enumerate(levels):
         for x, y in level.tiles():
             tile = tile_bounds(z, x, y)
-            height = dem.ellipsoidal_height_m(*grid_positions_rad(tile))
+            height = _sample(dem.ellipsoidal_height_m, bounds, *grid_positions_rad(tile))
             data = encode_tile(tile, np.where(np.isnan(height), 0.0, height))
             # A fixed time, so the same inputs give the same bytes.
             _write(out / "terrain" / f"{z}/{x}/{y}.terrain", gzip.compress(data, 9, mtime=0))
-            missing = np.isnan(dem.native_height_m(*_pixel_centres_rad(tile)))
+            missing = np.isnan(_sample(dem.native_height_m, bounds, *_pixel_centres_rad(tile)))
             mask = np.zeros((4, PIXELS, PIXELS), dtype=np.uint8)
             mask[3] = np.where(missing, 255, 0)
             _write(out / "coverage" / f"{z}/{x}/{y}.png", png(mask))
@@ -208,6 +236,8 @@ def _imagery(path: Path, out: Path, max_zoom: int | None) -> dict[str, Any]:
                     ) as warped:
                         bands = warped.read()
                     rgba = bands if len(bands) == 4 else bands[[0, 0, 0, 1]]
+                    # Far from a projected image its CRS can give a position inside it.
+                    rgba[:, ~_inside(bounds, *_pixel_centres_rad(b))] = 0
                     _write(out / "imagery" / f"{z}/{x}/{y}.png", png(rgba))
     except RasterioError as exc:
         raise TilesError(f"{path}: cannot read it: {exc}") from exc

@@ -16,6 +16,7 @@ import os
 import platform
 import subprocess
 import sys
+import time
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -136,3 +137,35 @@ def test_terrain_time_and_memory(
     assert got["rows"] == 2 * 14_401
     assert got["seconds"] <= budget["budget_s"]
     assert got["peak_mb"] <= budget["limit_mb"]
+
+
+@pytest.mark.bench
+def test_series_request_time(
+    scenarios: dict[str, Path], tmp_path: Path, core_dependency: Callable[[str], Any]
+) -> None:
+    # PLAN.md Stage 12: a time-series request over a 4-hour run, through the envelopes. The
+    # free-space run has the most steps this log can give (1 440 001 per link).
+    core_dependency("pyarrow")
+    from link_lyrebird.server import RunApi
+
+    budget = _budget("series")
+    _measure(scenarios["free_space"], tmp_path / "run", "1")
+    start = time.perf_counter()
+    api = RunApi(tmp_path / "run")
+    opened_s = time.perf_counter() - start
+    times_s = []
+    for query in ({"link": ["up"]}, {"link": ["down"]}, {"link": ["up"], "from_s": ["7000"]}):
+        start = time.perf_counter()
+        response = api("series", query)
+        times_s.append(time.perf_counter() - start)
+        assert response.status == 200
+        assert len(response.body) < 2_000_000
+    start = time.perf_counter()
+    assert api("budget", {"link": ["down"], "time": ["7000 s"]}).status == 200
+    budget_s = time.perf_counter() - start
+    print(
+        f"\n  {machine_name()}\n  series: opening {opened_s:.2f} s; requests "
+        f"{', '.join(f'{t:.3f}' for t in times_s)} s (budget {budget['budget_s']} s); "
+        f"link budget {budget_s:.2f} s"
+    )
+    assert max(times_s) <= budget["budget_s"]

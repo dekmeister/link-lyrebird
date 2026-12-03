@@ -31,6 +31,7 @@ uv lock                                # after changing dependencies; commit uv.
 uv lock --check                        # is uv.lock up to date with pyproject.toml
 python tools/build_p528.py             # build the NTIA P.528 library (g++ or MSVC); needed to run P.528
 python tools/build_itm.py              # build the NTIA ITM library (g++ or MSVC); needed to run ITM
+python tools/build_viewer.py           # build the viewer bundle; needed by lyrebird serve
 pytest                                 # full suite, offline guard on
 pytest -m "unit or property"           # fast loop
 pytest --require-reference             # stage gate: missing reference data fails
@@ -49,6 +50,8 @@ lyrebird validate <scenario.yaml>      # schema check
 lyrebird run <scenario.yaml> [--jobs N]  # compute a run; results do not depend on N
 lyrebird export FORMAT <run> --out F    # csv, parquet, gpkg, czml, kml, outages, budget, plot,
                                        # comparison; reads only the run folder (decision 0023)
+lyrebird tiles <scenario.yaml> --out D  # display tiles of the DEM and imagery (decision 0024)
+lyrebird serve <run> [--tiles D]       # serve a stored run at 127.0.0.1 only
 lyrebird position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
                                        # convert one position (CRS, datum, lever arm)
 lyrebird log-summary <scenario.yaml> <platform>  # read one log as a run would
@@ -74,8 +77,9 @@ src/link_lyrebird/
   linkbudget/   term assembly, noise, margin
   results/      run folder, manifest, exports
   cli/          command-line entry points
-  server/       localhost server (Stage 12 onward)
-viewer/         CesiumJS front end (Stage 13 onward)
+  tiles/        DEM and imagery to viewer tiles (display only)
+  server/       localhost server and run API
+viewer/         viewer sources: default/ and online/ (CesiumJS from Stage 13)
 tests/          mirrors src; tests/data holds redistributable fixtures
 reference_data/ git-ignored; user-supplied reference material
 docs/           design doc, decisions, verification status
@@ -108,7 +112,9 @@ These come from the design doc. Breaking one is a defect even if tests pass.
 6. **Time.** Continuous seconds from the scenario epoch. Adapters declare
    their time base. No extrapolation; gaps become nulls.
 7. **Missing is null.** Never substitute zero, a sentinel or a default for
-   missing data, missing terrain or a failed computation.
+   missing data, missing terrain or a failed computation. One exception, for
+   display tiles only: missing terrain is drawn on the bare ellipsoid and marked
+   by the coverage tiles (decision 0024).
 8. **Validity envelopes.** Every propagation model declares its envelope and
    every out-of-envelope result is flagged. Never clamp inputs to fit.
 9. **Offline by default.** The core never makes a network call. No CDN

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from synthetic.terrain import Box, write_geographic_dem
+from synthetic.terrain import Box, write_geographic_dem, write_projected_dem
 from tiles.mesh_decoder import Mesh, decode
 
 from link_lyrebird.scenario import load_scenario
@@ -129,6 +129,8 @@ def mesh(root: Path, z: int, x: int, y: int) -> Mesh:
 
 
 @pytest.mark.e2e
+@pytest.mark.req("CONV-12.2-01")
+@pytest.mark.req("CONV-12.2-04")
 def test_pyramid_is_complete(built: Path) -> None:
     out = built / "out"
     layer = json.loads((out / "terrain" / "layer.json").read_text(encoding="utf-8"))
@@ -183,6 +185,7 @@ def test_sampled_terrain_tile_holds_the_dem_height(built: Path) -> None:
 
 
 @pytest.mark.e2e
+@pytest.mark.req("CONV-12.2-05")
 def test_missing_terrain_is_drawn_on_the_ellipsoid_and_marked(built: Path) -> None:
     z = 9
 
@@ -207,6 +210,7 @@ def test_missing_terrain_is_drawn_on_the_ellipsoid_and_marked(built: Path) -> No
 
 
 @pytest.mark.e2e
+@pytest.mark.req("CONV-12.2-01")
 def test_sampled_image_tile_has_the_expected_colours(built: Path) -> None:
     layer = json.loads((built / "out" / "tiles.json").read_text(encoding="utf-8"))["imagery"]
     z = layer["max_zoom"]
@@ -244,3 +248,58 @@ def test_refusals(built: Path, tmp_path: Path) -> None:
     empty = load_scenario(write_scenario(tmp_path / "none", "  k_factor: 1.3333"))
     with pytest.raises(TilesError, match="no environment"):
         build_tiles(empty, tmp_path / "y")
+
+
+@pytest.mark.e2e
+@pytest.mark.req("CONV-12.2-01")
+@pytest.mark.req("CONV-12.2-05")
+def test_projected_dem_and_image_give_tiles_at_every_level(tmp_path: Path) -> None:
+    """Root tiles span the globe, where a projected CRS (here MGA 54) is not defined."""
+    import rasterio
+    from rasterio.transform import from_origin
+
+    # 140 E, 30 S is (403 550 E, 6 680 794 N) in MGA 54 (tests/cli/test_cli_profile.py).
+    west_m, north_m, step_m, size = 397_500.0, 6_686_800.0, 100.0, 120
+    write_projected_dem(
+        tmp_path / "dem.tif", lambda lon, lat: 300.0 + 500.0 * (lat + 30.0) + 900.0 * (lon - 140.0),
+        epsg=7854, west_m=west_m, north_m=north_m, step_m=step_m, columns=size, rows=size,
+    )  # fmt: skip
+    with rasterio.open(
+        tmp_path / "image.tif", "w", driver="GTiff", height=size, width=size, count=1,
+        dtype="uint8", crs="EPSG:7854", transform=from_origin(west_m, north_m, step_m, step_m),
+    ) as dataset:  # fmt: skip
+        dataset.write(np.full((1, size, size), 77, dtype=np.uint8))
+    scenario = write_scenario(
+        tmp_path,
+        "  dem: {path: dem.tif, vertical_datum: ellipsoidal, kind: DTM}\n"
+        "  imagery: {path: image.tif}",
+    )
+    record = build_tiles(load_scenario(scenario), tmp_path / "out")
+    out = tmp_path / "out"
+    z = record["terrain"]["max_zoom"]
+    x, y, _, _ = tile_at(z, -30.0, 140.0)
+    tile = mesh(out, z, x, y)
+    side = 180.0 / 2**z
+    compared = 0
+    for i in range(len(tile.u)):
+        lon, lat = -180 + (x + tile.u[i] / 32767) * side, -90 + (y + tile.v[i] / 32767) * side
+        if abs(lon - 140.0) > 0.04 or abs(lat + 30.0) > 0.04:
+            continue
+        compared += 1
+        want = 300.0 + 500.0 * (lat + 30.0) + 900.0 * (lon - 140.0)
+        # The plane in degrees is very nearly a plane on the 100 m grid: bilinear sampling
+        # leaves under 1 mm, plus half a storage step and the DEM's float32.
+        step = (tile.high_m - tile.low_m) / 32767
+        assert tile.height_m(i) == pytest.approx(want, abs=0.5 * step + 2e-3)
+    assert compared > 50
+    z = record["imagery"]["max_zoom"]
+    x, y, east, north = tile_at(z, -30.0, 140.0)
+    pixel = read_png(out / "imagery" / f"{z}/{x}/{y}.png")[
+        :, int((1 - north) * 256), int(east * 256)
+    ]
+    assert [int(v) for v in pixel] == [77, 77, 77, 255]
+    # On the root tiles only pixels at the raster may hold anything: 0.7 deg each, so at most
+    # the few that touch its 0.12 deg.
+    for root in (0, 1):
+        assert (read_png(out / "imagery" / f"0/{root}/0.png")[3] > 0).sum() <= 4
+        assert (read_png(out / "coverage" / f"0/{root}/0.png")[3] == 0).sum() <= 4

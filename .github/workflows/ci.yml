@@ -147,7 +147,7 @@ jobs:
       - name: Build the opt-in online bundle (Windows)
         if: runner.os == 'Windows'
         run: python tools/build_exe.py --online
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
           name: lyrebird-windows-online

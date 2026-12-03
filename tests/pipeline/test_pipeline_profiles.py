@@ -33,6 +33,7 @@ def flat_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.construct
+@pytest.mark.req("CONV-13.1-10")
 def test_flat_profile_matches_the_hand_formulas(flat_run: Path) -> None:
     table = pq.read_table(flat_run / "profiles.parquet").to_pydict()
     rows = [i for i, step in enumerate(table["step"]) if step == 2]

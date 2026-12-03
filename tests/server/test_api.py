@@ -93,6 +93,7 @@ def test_manifest_is_served_byte_for_byte(api: RunApi, run: Path) -> None:
 
 
 @pytest.mark.e2e
+@pytest.mark.req("CONV-12.1-05")
 def test_budget_is_the_stored_row(api: RunApi, run: Path, links: list[str]) -> None:
     nulls = 0
     for link in links:
@@ -107,6 +108,7 @@ def test_budget_is_the_stored_row(api: RunApi, run: Path, links: list[str]) -> N
 
 
 @pytest.mark.unit
+@pytest.mark.req("CONV-12.1-05")
 def test_time_between_steps_returns_the_nearest_and_says_so(api: RunApi, run: Path) -> None:
     link = stored(run, "results.parquet")["link_id"][0]
     t = stored(run, "results.parquet", link_id=link)["time_s"]
@@ -226,6 +228,7 @@ def test_bad_requests_say_why(
 
 
 @pytest.mark.unit
+@pytest.mark.req("CONV-12.1-05")
 def test_infinity_and_missing_values(tmp_path: Path) -> None:
     values = np.array([-np.inf, np.nan, 0.1, np.inf])
     table = ResultsTable((Column("rx_power_min_dbm", Kind.FLOAT64, values),))

@@ -908,3 +908,57 @@ id = "CONV-9.1-07"
 section = "9.1"
 stage = 11
 text = "A link may have a `measured` block naming a log of recorded signal levels: its path, time base, optional clock offset, time column, and one value column that is received power (dBm or dBW) or SNR (dB). An uncalibrated column is refused (decision 0023)."
+
+[[requirement]]
+id = "CONV-12.1-01"
+section = "12.1"
+stage = 12
+text = "A small Python server binds to 127.0.0.1 only and serves the viewer bundle, the run data and the map tiles."
+
+[[requirement]]
+id = "CONV-12.1-04"
+section = "12.1"
+stage = 12
+text = "The server refuses a request whose `Host` header does not name it, answers only GET and HEAD, and serves files only from the viewer bundle and the tile folder (decision 0024)."
+
+[[requirement]]
+id = "CONV-12.1-05"
+section = "12.1"
+stage = 12
+text = "The API returns stored values in stored units, found by column name, and never interpolates. A missing value is null and an infinity is text. A response to a time names the step it used and that step's time (decision 0024)."
+
+[[requirement]]
+id = "CONV-12.2-01"
+section = "12.2"
+stage = 12
+text = "A one-off `tiles` command converts the scenario's DEM into Cesium terrain tiles and its GeoTIFF imagery into image tiles on disk."
+
+[[requirement]]
+id = "CONV-12.2-04"
+section = "12.2"
+stage = 12
+text = "Terrain tiles are quantized-mesh-1.0 in EPSG:4326, written by the tool itself with no added dependency; image tiles are PNG on the same grid (decision 0024)."
+
+[[requirement]]
+id = "CONV-12.2-05"
+section = "12.2"
+stage = 12
+text = "Where the DEM has no height, a display tile is drawn on the bare WGS 84 ellipsoid, and coverage tiles mark those places, which the viewer must show as having no terrain. This exception to section 2's rule on missing data is for display tiles only (decision 0024)."
+
+[[requirement]]
+id = "CONV-12.6-02"
+section = "12.6"
+stage = 12
+text = "The default bundle contains no online endpoints and no access token."
+
+[[requirement]]
+id = "CONV-12.6-07"
+section = "12.6"
+stage = 12
+text = "The build option is `LYREBIRD_ONLINE_SERVICES`, and only the value `on` selects the online bundle; unset, empty or any other value gives the default (decision 0024)."
+
+[[requirement]]
+id = "CONV-13.1-10"
+section = "13.1"
+stage = 12
+text = "If a link's model uses terrain, the run folder also holds `profiles.parquet`: the full profile the model was given at each step, with the Earth's bulge, the direct ray and the first Fresnel radius at every point, and nulls where the DEM has no height (decision 0024)."

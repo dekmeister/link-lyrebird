@@ -12,9 +12,9 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | --- | --- | --- | --- |
 | ISSUE-001 | LGPL and other weak-copyleft licences in the core | Closed 2026-11-15 (owner): certifi stays in the bundle with the MPL-2.0 notice; the notice itself is Stage 14 work | Stage 14 notices |
 | ISSUE-002 | CI has never run; nothing tested on Windows | Closed 2026-11-15: first green run on both platforms (decision 0018) | None |
-| ISSUE-003 | Frozen-test firewall block is not proven to work | Open: the rule is created and CI passes, but nothing shows it blocks traffic | Stage 12 |
+| ISSUE-003 | Frozen-test firewall block is not proven to work | Open in part: CI checks that the rule names the executable the tests ran and is active (Stage 12); whether it blocks traffic is still not tested | None |
 | ISSUE-004 | Requirement IDs depend on bullet order in the design doc | Closed 2026-11-15 (fix/requirement-registry) | None |
-| ISSUE-005 | `build_exe.py --online` is documented but not implemented | Open: deferred | Stage 12 |
+| ISSUE-005 | `build_exe.py --online` is documented but not implemented | Closed 2026-12-03 (Stage 12, decision 0024) | None |
 | ISSUE-006 | No dependency lock file to check the licence inventory against | Closed 2026-11-15 (fix/lock-file, decision 0016) | None |
 | ISSUE-007 | Design doc still marked draft, with Apache-2.0 "proposed" | Closed 2026-11-15: licence confirmed, design doc accepted, project named link-lyrebird (decision 0015). The code rename is not done | None |
 | ISSUE-008 | Architecture diagram lost when the design doc was exported | Closed 2026-11-15 (docs/owner-review-2026-11-15) | None |
@@ -22,6 +22,8 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-010 | ETRS89, NAD83 and other datums needing a coordinate epoch are rejected | Open: deferred beyond v1 (owner, 2026-11-15) | Users of those datums |
 | ISSUE-011 | HFSS FFD pattern adapter and complex-field patterns | Open: reader built (decision 0020); adapter needs a dipole export, an installed-antenna export and owner rulings | Antenna work for real HFSS patterns |
 | ISSUE-012 | Heights given to P.528 in the composite: chosen "for now", unvalidated | Open: fitted surface chosen 2026-11-30 (owner, decision 0019) pending measured data | Revisit at Stage 11 |
+| ISSUE-013 | Stored path profiles are full size | Open: full profiles chosen as a simple start (owner, 2026-12-03) | None |
+| ISSUE-014 | No envelopes of measured values | Open: the viewer gets measured values only when zoomed in to steps | Stage 13 measured overlay |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
 
@@ -90,6 +92,12 @@ executable, that attempts a connection to a TEST-NET address, and assert that
 it fails. Alternatively, check from PowerShell that the rule's program path
 matches the copied executable.
 
+Update 2026-12-03, Stage 12: the Windows frozen CI job now checks, after the
+tests, that the copied executable exists, that the rule names that path and that
+the rule is enabled and blocks. It sends no traffic, so it proves the path, not
+the blocking. A command that tries a connection was not added to the product; that
+needs the owner's agreement.
+
 ## ISSUE-004: Requirement IDs depend on bullet order in the design doc
 
 Raised 2026-11-15, while recording decision 0004.
@@ -123,6 +131,9 @@ CLAUDE.md lists `python tools/build_exe.py --online`. The online viewer
 bundle belongs to Stage 12, so the option does not exist yet, and passing it
 gives an argparse error. Implement it in Stage 12 together with the
 `LYREBIRD_ONLINE_SERVICES` build option.
+
+Closed 2026-12-03 in Stage 12: `--online` writes `dist/lyrebird-online/`
+(decision 0024).
 
 ## ISSUE-006: No dependency lock file to check the licence inventory against
 
@@ -333,3 +344,20 @@ measured-data comparison), or with a full-wave or parabolic-equation
 reference. The study script takes new options and shapes; rerun it and update
 decision 0019 if the choice changes.
 
+## ISSUE-013: Stored path profiles are full size
+
+Raised 2026-12-03, Stage 12 (decision 0024).
+
+`profiles.parquet` holds every point of every profile (sizes are in
+`docs/performance.md`). The owner chose this as a simple start. Later: cap the
+points per step, always keeping the highest point and the point with the least
+clearance, and show that the reduced profile never hides an obstruction.
+
+## ISSUE-014: No envelopes of measured values
+
+Raised 2026-12-03, Stage 12 (decision 0024).
+
+`envelopes.parquet` covers the predicted series only. When a time range has more
+steps than the viewer asks for, the API returns an envelope level and no measured
+values, because the server computes nothing. If Stage 13's overlay needs them at
+every zoom, the core must store measured envelopes as well.

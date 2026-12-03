@@ -54,8 +54,19 @@ def main() -> None:
 
     scenario, out, jobs = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     start = time.perf_counter()
-    output = compute_run(load_scenario(scenario), jobs=None if jobs == "auto" else int(jobs))
-    write_run(out, output.table, output.manifest, tracks=output.tracks, measured=output.measured)
+    output = compute_run(
+        load_scenario(scenario),
+        jobs=None if jobs == "auto" else int(jobs),
+        profile_spool=out.parent / "profiles.tmp",
+    )
+    write_run(
+        out,
+        output.table,
+        output.manifest,
+        tracks=output.tracks,
+        measured=output.measured,
+        profiles=output.profiles,
+    )
     seconds = time.perf_counter() - start
     print(json.dumps({"seconds": seconds, "peak_mb": peak_memory_mb(), "rows": output.table.rows}))
 

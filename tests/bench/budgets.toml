@@ -12,7 +12,9 @@ reference = "Intel(R) Core(TM) i5-7300U CPU @ 2.60GHz, 4 logical, Linux"
 
 # Measured 2026-12-03 (2 cores, 4 threads, 8 GB, temporary files on tmpfs):
 # free_space 42.2 s and 3082 MiB; terrain 180.7 s and 1552 MiB.
+# Stage 12, same day, temporary files on disk: slowest series request 0.564 s.
 [[machine]]
 name = "Intel(R) Core(TM) i5-7300U CPU @ 2.60GHz, 4 logical, Linux"
 free_space = { budget_s = 85, limit_mb = 4000 }
 terrain = { budget_s = 360, limit_mb = 2000 }
+series = { budget_s = 1.2 }
