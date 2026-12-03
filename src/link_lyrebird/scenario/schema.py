@@ -617,11 +617,18 @@ class Link(_Model):
     frequency_hz: Annotated[Frequency_hz, Field(alias="frequency")]
     propagation: Propagation
     measured: Measured | None = None
+    marginal_margin_db: Annotated[Ratio_db | None, Field(alias="marginal_margin")] = None
+    """Margins from 0 dB to this are shown as marginal; display only (decision 0025)."""
 
     @field_validator("frequency_hz")
     @classmethod
     def _frequency_positive(cls, value: float) -> float:
         return _positive(value)
+
+    @field_validator("marginal_margin_db")
+    @classmethod
+    def _marginal_non_negative(cls, value: float | None) -> float | None:
+        return None if value is None else _non_negative(value)
 
 
 # --------------------------------------------------------------------------

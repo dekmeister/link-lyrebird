@@ -25,7 +25,7 @@ from link_lyrebird.cli.main import EXIT_INVALID_INPUT, EXIT_OK, main
 from link_lyrebird.geometry.attitude import Attitude
 from link_lyrebird.geometry.frames import geodetic_to_ecef, ned_vector_to_ecef
 from link_lyrebird.results import read_tracks
-from link_lyrebird.results.exports.czml import BANDS, band_index, czml_document
+from link_lyrebird.results.exports.czml import BORESIGHT_M, STATES, czml_document
 from link_lyrebird.results.exports.data import RunData, floats, load_run_data
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -177,14 +177,40 @@ def test_czml_follows_the_published_schema_and_the_run(
 
         assert current(line["show"])["boolean"] == (not math.isnan(margin))
         if not math.isnan(margin):
-            rgba = current(line["material"])["solidColor"]["color"]["rgba"]
-            assert tuple(rgba) == BANDS[band_index(float(margin))][2]
+            state = "failed" if margin < 0 else "marginal" if margin < 3 else "good"
+            material = current(line["material"])
+            shown = material.get("solidColor") or material["polylineDash"]
+            assert tuple(shown["color"]["rgba"]) == STATES[state][0]
+            assert ("polylineDash" in material) == (state != "good")  # never colour alone
 
 
-@pytest.mark.unit
-@pytest.mark.req("CONV-12.3-01")
-def test_margin_bands_at_their_bounds() -> None:
-    assert [band_index(m) for m in (-math.inf, -0.1, 0.0, 9.9, 10.0, 40.0)] == [0, 0, 1, 1, 2, 2]
+@pytest.mark.construct
+@pytest.mark.req("CONV-12.4-01")
+def test_czml_boresight_is_the_antenna_x_axis(run: RunData) -> None:
+    """A belly mounting (roll 180) leaves antenna +x along the nose; +z would point down.
+
+    The nose in ECEF comes from ned_vector_to_ecef, which the CZML boresight does not use.
+    1e-5 m: differences of ECEF coordinates of 6e6 m, resolved to about 1e-9 m, with room.
+    """
+    (antenna,) = run.platforms["uav1"]["antennas"]
+    assert antenna["mounting_ypr_rad"] == pytest.approx([0.0, 0.0, math.pi], abs=1e-12)
+    packets = {p["id"]: p for p in czml_document(run)}
+    row = 7
+
+    def at(entity: str) -> Any:
+        return np.reshape(packets[entity]["position"][0]["cartesian"], (-1, 4))[row]
+
+    start, tip = at("antenna/uav1/c2_belly"), at("boresight-tip/uav1/c2_belly")
+    assert start[0] == tip[0]
+    t = run.tracks
+    i = int(np.flatnonzero(floats(t, "time_s") == start[0])[0])
+    body = Attitude.from_quaternion_xyzw([floats(t, f"body_to_ned_q{c}")[i] for c in "xyzw"])
+    nose = ned_vector_to_ecef(
+        body.body_to_ned(np.array([1.0, 0.0, 0.0])),
+        float(floats(t, "lat_rad")[i]),
+        float(floats(t, "lon_rad")[i]),
+    )
+    assert np.allclose(tip[1:] - start[1:], BORESIGHT_M * nose, atol=1e-5)
 
 
 @pytest.mark.construct

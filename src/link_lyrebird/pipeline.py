@@ -84,6 +84,7 @@ from link_lyrebird.propagation.model import (
     check_envelope,
 )
 from link_lyrebird.propagation.registry import PlannedModel, get_model
+from link_lyrebird.results.display import marginal_limit_db
 from link_lyrebird.results.profiles import ProfileRows, ProfileSpool
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 from link_lyrebird.scenario import Scenario
@@ -2141,6 +2142,9 @@ def _compute_run(
                 "margin_mode": radios.margin_mode,
                 "required_snr_db": radios.required_snr_db,
                 "sensitivity_dbm": radios.sensitivity_dbm,
+                "marginal_margin_db": marginal_limit_db(
+                    {"marginal_margin_db": link.marginal_margin_db}
+                ),
                 "noise": None
                 if radios.noise is None
                 else {

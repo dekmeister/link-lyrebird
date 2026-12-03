@@ -72,12 +72,12 @@ def test_infinite_flagged_and_missing_rows_survive(folder: Path, tmp_path: Path)
     line = next(p for p in czml if p["id"] == "link/second")["polyline"]
     # Edge steps are null: hidden, visible, hidden (missing), visible, hidden.
     assert [i["boolean"] for i in line["show"]] == [False, True, False, True, False]
-    dashed = [i for i in line["material"] if "polylineDash" in i]
-    assert [i["interval"] for i in dashed] == [
+    flagged = next(p for p in czml if p["id"] == "flag/second")["polyline"]["show"]
+    assert [i["interval"] for i in flagged if i["boolean"]] == [
         "2026-01-01T00:00:19.500000000Z/2026-01-01T00:00:20.500000000Z"
     ]
-    orange = [244, 114, 48, 255]  # the "below 0 dB" band
-    low = [i for i in line["material"] if i.get("solidColor", {}).get("color") == {"rgba": orange}]
+    failed = {"rgba": [226, 80, 138, 255]}  # --globe-failed #e2508a, docs/ui/tokens
+    low = [i for i in line["material"] if i.get("polylineDash", {}).get("color") == failed]
     assert [i["interval"][:22] for i in low] == ["2026-01-01T00:00:09.50"]
     grid = str(australia_linear_grid(tmp_path / "grid.gtx"))
     root = ET.parse(export("r.kml", "kml", "--geoid-grid", grid)).getroot()
