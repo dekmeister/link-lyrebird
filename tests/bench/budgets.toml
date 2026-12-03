@@ -1,0 +1,18 @@
+# Time and memory limits for tests/bench/test_bench.py (decision 0022).
+#
+# One [[machine]] per machine that has been measured; its name is what the test
+# prints. Time budgets are twice the first measurement (room for a busy or
+# throttled machine); memory limits are about 1.3 times it, rounded up.
+# To add a machine, run `pytest -m bench --bench -s` on it and copy its figures.
+# Raise a limit only with the reason in the commit.
+
+# Limits used on a machine that is not listed. This is a modest laptop, so they
+# are loose for anything faster: list a faster machine to hold it properly.
+reference = "Intel(R) Core(TM) i5-7300U CPU @ 2.60GHz, 4 logical, Linux"
+
+# Measured 2026-12-03 (2 cores, 4 threads, 8 GB, temporary files on tmpfs):
+# free_space 42.2 s and 3082 MiB; terrain 180.7 s and 1552 MiB.
+[[machine]]
+name = "Intel(R) Core(TM) i5-7300U CPU @ 2.60GHz, 4 logical, Linux"
+free_space = { budget_s = 85, limit_mb = 4000 }
+terrain = { budget_s = 360, limit_mb = 2000 }

@@ -55,7 +55,12 @@ def test_run_folder_schema_units_and_nulls(
     folder = example.parent / "runs" / "first"
     summary = run(example, folder, capsys)
     assert summary["rows"] == 61 and summary["links"] == ["c2_uplink"]
-    assert sorted(p.name for p in folder.iterdir()) == ["manifest.json", "results.parquet"]
+    # The envelopes were added in Stage 10 (decision 0022, the owner's ruling).
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "envelopes.parquet",
+        "manifest.json",
+        "results.parquet",
+    ]
     arrow = pq.read_table(folder / "results.parquet")
     assert tuple(arrow.schema.names) == RESULT_COLUMNS
     for field in arrow.schema:

@@ -120,6 +120,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("scenario", type=Path, help="scenario file (YAML)")
     run.add_argument("--out", type=Path, default=None, help="run folder to create")
+    run.add_argument(
+        "--jobs",
+        type=int,
+        default=None,
+        help="processes to use (default: one per logical processor, or 1 for a small run with "
+        "no slow model such as P.528 or ITM); the results do not depend on it, but each "
+        "process takes memory",
+    )
 
     export = commands.add_parser("export", help="export a run folder")
     formats = export.add_subparsers(dest="format", metavar="FORMAT", required=True)
@@ -135,14 +143,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run(scenario_path: Path, out: Path | None) -> int:
+def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
+    from link_lyrebird.execution import MAX_JOBS
     from link_lyrebird.pipeline import RunError, compute_run
     from link_lyrebird.results import RunFolderError, write_run
     from link_lyrebird.scenario import ScenarioError, load_scenario
 
+    if jobs is not None and not 1 <= jobs <= MAX_JOBS:
+        print(f"cannot run: --jobs must be 1 to {MAX_JOBS}, got {jobs}", file=sys.stderr)
+        return EXIT_INVALID_INPUT
     try:
         scenario = load_scenario(scenario_path)
-        output = compute_run(scenario)
+        output = compute_run(scenario, jobs=jobs)
         folder = out if out is not None else scenario.source.parent / "runs" / output.run_id
         manifest = write_run(folder, output.table, output.manifest)
     except ScenarioError as exc:
@@ -488,7 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "pattern":
         return _pattern(args)
     if args.command == "run":
-        return _run(args.scenario, args.out)
+        return _run(args.scenario, args.out, args.jobs)
     if args.command == "export":
         return _export_csv(args.run, args.out)
     parser.print_help()

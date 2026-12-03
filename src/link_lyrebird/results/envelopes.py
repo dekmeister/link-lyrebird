@@ -1,0 +1,131 @@
+"""Minimum and maximum envelopes for plotting long runs (design doc 11.4; decision 0022).
+
+A timeline plot over hours must not load every step. For each link the run's
+rows are grouped into bins of 16, 64, 256, ... consecutive rows, until one bin
+holds the whole link, and each bin stores the smallest and largest value of
+every plotted series (``_low_`` and ``_high_``). A narrow peak therefore never
+disappears when a plot is zoomed out, as it would if rows were dropped.
+
+The table has one row per link per level per bin:
+
+- ``link_id``, ``level`` (0 is the finest), ``bin`` (0 is the first);
+- ``first_step``, ``last_step``, ``time_first_s``, ``time_last_s``: the rows covered;
+- ``steps``: how many rows; ``missing_steps``: how many have no received power;
+- ``<series>_low_<unit>``, ``<series>_high_<unit>`` for each series in SERIES:
+  over the rows that have a value, null if none has. ``missing_steps`` says
+  whether the bin has a gap, so a viewer need not draw over it unmarked;
+- ``flags``: every flag on any row of the bin (design doc 10.2).
+
+Nothing is interpolated or averaged. The table is for display; numbers are read
+from the results file.
+"""
+
+from __future__ import annotations
+
+from itertools import pairwise
+
+import numpy as np
+import numpy.typing as npt
+
+from link_lyrebird.results.table import Column, Kind, ResultsTable
+
+BASE_ROWS = 16
+"""Rows per bin at level 0."""
+FACTOR = 4
+"""Bins of one level per bin of the next."""
+SERIES: tuple[tuple[str, str], ...] = tuple(
+    (f"{quantity}_{stat}", unit)
+    for quantity, unit in (("rx_power", "dbm"), ("snr", "db"), ("margin", "db"))
+    for stat in ("min", "mean", "max")
+)
+"""Plotted series, as (stem, unit) of a results column."""
+
+Flags = tuple[str, ...]
+
+
+def bin_widths(rows: int) -> list[int]:
+    """Rows per bin at each level: 16, 64, ... up to the first that holds every row."""
+    widths = [BASE_ROWS]
+    while widths[-1] < rows:
+        widths.append(widths[-1] * FACTOR)
+    return widths
+
+
+def _union(flags: tuple[Flags, ...]) -> Flags:
+    distinct = set(flags)
+    return tuple(sorted({name for row in distinct for name in row}))
+
+
+def _link_levels(table: ResultsTable, first: int, last: int) -> list[dict[str, object]]:
+    """The levels of the link whose rows are [first, last): column name -> values."""
+
+    def floats(name: str) -> npt.NDArray[np.float64]:
+        return np.asarray(table.column(name).values[first:last], dtype=np.float64)
+
+    n = last - first
+    step = np.asarray(table.column("step").values[first:last], dtype=np.int64)
+    time_s = floats("time_s")
+    missing = np.isnan(floats("rx_power_min_dbm")).astype(np.int64)
+    flags = table.column("flags").values
+    assert isinstance(flags, tuple)
+    low = {series: floats("_".join(series)) for series in SERIES}
+    high = dict(low)
+    row_flags: tuple[Flags, ...] = flags[first:last]
+    levels: list[dict[str, object]] = []
+    covered = 1  # rows per entry of low, high, missing and row_flags
+    for level, width in enumerate(bin_widths(n)):
+        # Each level is formed from the one below: the minimum of minima is exact.
+        group = width // covered
+        starts = np.arange(0, missing.size, group)
+        low = {k: np.fmin.reduceat(v, starts) for k, v in low.items()}  # fmin ignores NaN
+        high = {k: np.fmax.reduceat(v, starts) for k, v in high.items()}
+        missing = np.add.reduceat(missing, starts)
+        row_flags = tuple(_union(row_flags[i : i + group]) for i in starts.tolist())
+        covered = width
+        begin = np.arange(0, n, width)
+        end = np.minimum(begin + width, n) - 1
+        values: dict[str, object] = {
+            "level": np.full(begin.size, level, dtype=np.int64),
+            "bin": np.arange(begin.size, dtype=np.int64),
+            "first_step": step[begin],
+            "last_step": step[end],
+            "steps": (end - begin + 1).astype(np.int64),
+            "missing_steps": missing,
+            "time_first_s": time_s[begin],
+            "time_last_s": time_s[end],
+            "flags": row_flags,
+        }
+        for stem, unit in SERIES:
+            values[f"{stem}_low_{unit}"] = low[(stem, unit)]
+            values[f"{stem}_high_{unit}"] = high[(stem, unit)]
+        levels.append(values)
+    return levels
+
+
+def build_envelopes(table: ResultsTable) -> ResultsTable:
+    """The envelope table of a results table (see the module docstring).
+
+    Each link's rows must be consecutive and in step order, as a run stores them.
+    """
+    links = np.asarray(table.column("link_id").values, dtype=object)
+    edges = [0, *(np.flatnonzero(links[1:] != links[:-1]) + 1).tolist(), links.size]
+    parts: list[dict[str, object]] = []
+    for first, last in pairwise(edges):
+        if first == last:
+            continue
+        for values in _link_levels(table, first, last):
+            size = len(values["flags"])  # type: ignore[arg-type]
+            parts.append({"link_id": np.full(size, links[first], dtype=object), **values})
+    if not parts:
+        raise ValueError("no rows to build envelopes from")
+    columns: list[Column] = []
+    integers = {"level", "bin", "first_step", "last_step", "steps", "missing_steps"}
+    for name in [k for k in parts[0] if k != "flags"]:
+        stacked = np.concatenate([np.asarray(part[name]) for part in parts])
+        kind = (
+            Kind.STRING if name == "link_id" else Kind.INT64 if name in integers else Kind.FLOAT64
+        )
+        columns.append(Column(name, kind, stacked))
+    rows = tuple(row for part in parts for row in part["flags"])  # type: ignore[attr-defined]
+    columns.append(Column("flags", Kind.FLAGS, rows))
+    return ResultsTable(tuple(columns))

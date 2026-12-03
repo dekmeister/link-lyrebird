@@ -95,10 +95,11 @@ def canonical_columns(time_base: str, header: list[str], path: Path) -> Columns:
 
 def _read_table(data: bytes, path: Path) -> tuple[list[str], list[list[str]], list[int]]:
     try:
-        text = data.decode("utf-8-sig")
+        data.decode("utf-8-sig")  # the whole file, so an error gives its position
     except UnicodeDecodeError as exc:
         raise IngestError(f"{path}: not UTF-8 text (byte {exc.start})") from exc
-    reader = csv.reader(io.StringIO(text, newline=""))
+    # Decoded again piece by piece: StringIO would hold four bytes per character.
+    reader = csv.reader(io.TextIOWrapper(io.BytesIO(data), encoding="utf-8-sig", newline=""))
     try:
         header = next(reader)
     except StopIteration:
@@ -131,6 +132,15 @@ def _column(header: list[str], rows: list[list[str]], name: str, path: Path) -> 
 
 
 def _numbers(values: list[str], name: str, path: Path, lines: list[int]) -> FloatArray:
+    # Fast path: every cell is a finite number. float() ignores surrounding white space, so it
+    # gives the same values as the loop below, which handles missing cells and names errors.
+    try:
+        plain = np.fromiter(map(float, values), dtype=np.float64, count=len(values))
+    except ValueError:
+        pass
+    else:
+        if np.isfinite(plain).all():
+            return plain
     out = np.empty(len(values), dtype=np.float64)
     for i, text in enumerate(values):
         cell = text.strip()

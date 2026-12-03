@@ -1,7 +1,8 @@
 """The run folder (design doc section 13.1).
 
 A run is a folder holding ``results.parquet`` (one row per link per analysis
-step) and ``manifest.json``. It is immutable: writing refuses an existing
+step), ``envelopes.parquet`` (minimum and maximum envelopes of the results, for
+plotting; decision 0022) and ``manifest.json``. It is immutable: writing refuses an existing
 folder, and the manifest is written last, so a folder with a manifest is
 complete.
 
@@ -19,10 +20,12 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from link_lyrebird.results.envelopes import BASE_ROWS, FACTOR, build_envelopes
 from link_lyrebird.results.parquet import read_parquet, write_parquet
 from link_lyrebird.results.table import ResultsTable
 
 RESULTS_FILE = "results.parquet"
+ENVELOPES_FILE = "envelopes.parquet"
 MANIFEST_FILE = "manifest.json"
 
 
@@ -46,11 +49,23 @@ def write_run(
         ) from None
     results_path = folder / RESULTS_FILE
     write_parquet(table, results_path, {"lyrebird_run_id": run_id})
+    envelopes = build_envelopes(table)
+    envelopes_path = folder / ENVELOPES_FILE
+    write_parquet(envelopes, envelopes_path, {"lyrebird_run_id": run_id})
     stored = dict(manifest)
     stored["results"] = {
         "file": RESULTS_FILE,
-        "sha256": hashlib.sha256(results_path.read_bytes()).hexdigest(),
+        "sha256": _sha256(results_path),
         "rows": table.rows,
+    }
+    stored["envelopes"] = {
+        "file": ENVELOPES_FILE,
+        "sha256": _sha256(envelopes_path),
+        "rows": envelopes.rows,
+        "rows_per_bin_level_0": BASE_ROWS,
+        "level_factor": FACTOR,
+        "meaning": "smallest (_low_) and largest (_high_) value of each plotted series over "
+        "each bin of consecutive steps; for display only (design doc 11.4)",
     }
     when = run_time or datetime.now(UTC)
     stored["run_time_utc"] = when.astimezone(UTC).isoformat().replace("+00:00", "Z")
@@ -60,19 +75,49 @@ def write_run(
     return manifest_path
 
 
-def read_run(folder: Path) -> tuple[ResultsTable, dict[str, object]]:
-    """Read a run folder, checking the results file against the manifest's hash."""
-    manifest_path = folder / MANIFEST_FILE
+def _sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _read_manifest(folder: Path) -> dict[str, object]:
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads((folder / MANIFEST_FILE).read_text(encoding="utf-8"))
     except OSError as exc:
         raise RunFolderError(f"{folder}: not a complete run folder (no {MANIFEST_FILE})") from exc
-    results_path = folder / RESULTS_FILE
-    results = manifest.get("results", {})
-    data = results_path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != results.get("sha256"):
-        raise RunFolderError(f"{results_path}: does not match the hash in {MANIFEST_FILE}")
-    table, metadata = read_parquet(results_path)
-    if metadata.get("lyrebird_run_id") != manifest.get("run_id"):
-        raise RunFolderError(f"{results_path}: run identifier differs from the manifest's")
+    assert isinstance(manifest, dict)
+    return manifest
+
+
+def _read_table(folder: Path, name: str, record: object, run_id: object) -> ResultsTable:
+    """Read one of the folder's Parquet files, checked against its manifest record."""
+    path = folder / name
+    expected = record.get("sha256") if isinstance(record, dict) else None
+    try:
+        actual = _sha256(path)
+    except OSError as exc:
+        raise RunFolderError(f"{path}: cannot read it: {exc.strerror or exc}") from exc
+    if actual != expected:
+        raise RunFolderError(f"{path}: does not match the hash in {MANIFEST_FILE}")
+    table, metadata = read_parquet(path)
+    if metadata.get("lyrebird_run_id") != run_id:
+        raise RunFolderError(f"{path}: run identifier differs from the manifest's")
+    return table
+
+
+def read_run(folder: Path) -> tuple[ResultsTable, dict[str, object]]:
+    """Read a run's results, checking the file against the manifest's hash."""
+    manifest = _read_manifest(folder)
+    table = _read_table(folder, RESULTS_FILE, manifest.get("results"), manifest.get("run_id"))
     return table, manifest
+
+
+def read_envelopes(folder: Path) -> ResultsTable:
+    """Read a run's envelopes, checking the file against the manifest's hash.
+
+    A run written before Stage 10 has none; :func:`read_run` still reads it.
+    """
+    manifest = _read_manifest(folder)
+    if "envelopes" not in manifest:
+        raise RunFolderError(f"{folder}: the run was written before envelopes were stored")
+    return _read_table(folder, ENVELOPES_FILE, manifest["envelopes"], manifest.get("run_id"))

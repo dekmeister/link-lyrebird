@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -259,6 +260,7 @@ class GeoidGrid:
     path: Path
     datum: str
 
+    @cached_property
     def _transformer(self) -> Transformer:
         text = str(self.path)
         if '"' in text:
@@ -282,7 +284,7 @@ class GeoidGrid:
         )
         zero = np.zeros_like(lat)
         try:
-            _, _, n = self._transformer().transform(
+            _, _, n = self._transformer.transform(
                 np.degrees(lon), np.degrees(lat), zero, errcheck=True
             )
         except ProjError as exc:
