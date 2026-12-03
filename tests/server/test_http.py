@@ -5,6 +5,7 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
+import build_exe
 import build_viewer
 import pytest
 
@@ -150,3 +151,9 @@ def test_online_build_lists_its_hosts_for_data_only(tmp_path: Path) -> None:
 def test_a_malformed_host_list_means_loopback_only(tmp_path: Path, text: str) -> None:
     (tmp_path / "online-hosts.json").write_text(text, encoding="utf-8")
     assert online_hosts(tmp_path) == ()
+
+
+@pytest.mark.unit
+def test_the_two_bundles_have_different_names() -> None:
+    names = [build_exe.bundle_name(v) for v in ("default", "online")]
+    assert names == ["lyrebird", "lyrebird-online"]

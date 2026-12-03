@@ -3,23 +3,42 @@
 Output: ``dist/lyrebird/`` containing ``lyrebird`` (``lyrebird.exe`` on Windows) and
 ``_internal/``. See docs/decisions/0001-freezing-tool.md.
 
+With ``--online``, or with ``LYREBIRD_ONLINE_SERVICES`` set to ``on``, the bundle
+holds the online viewer and goes to ``dist/lyrebird-online/`` instead, so the two
+cannot be confused (decision 0024).
+
 Usage::
 
-    python tools/build_exe.py
+    python tools/build_exe.py [--online]
 """
 
 from __future__ import annotations
 
+import argparse
 import os
+import shutil
 import sys
 from pathlib import Path
 
+import build_viewer
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def bundle_name(chosen: str) -> str:
+    """The folder under ``dist/`` for a viewer variant (decision 0024)."""
+    return "lyrebird-online" if chosen == "online" else "lyrebird"
 
 
 def main() -> int:
     from PyInstaller.__main__ import run  # type: ignore[import-untyped]  # build-time only
 
+    parser = argparse.ArgumentParser(description="Build the lyrebird bundle.")
+    parser.add_argument("--online", action="store_true", help="build the opt-in online viewer")
+    online = parser.parse_args().online
+    chosen = "online" if online else build_viewer.variant(os.environ)
+    viewer = REPO_ROOT / "build" / f"viewer-{chosen}"  # never the copy a source checkout serves
+    build_viewer.build(viewer, chosen)
     build = REPO_ROOT / "build" / "pyinstaller"
     native_dir = REPO_ROOT / "src" / "link_lyrebird" / "propagation" / "_native"
     win = sys.platform == "win32"
@@ -41,7 +60,7 @@ def main() -> int:
             "--name",
             "lyrebird",
             "--distpath",
-            str(REPO_ROOT / "dist"),
+            str(build / "dist"),  # moved to its own name below
             "--workpath",
             str(build),
             "--specpath",
@@ -69,19 +88,21 @@ def main() -> int:
             "rasterio",
             "--collect-all",
             "pyogrio",
+            "--add-data",
+            f"{viewer}{os.pathsep}link_lyrebird/server/_viewer",
             # The P.528 and ITM reference implementations (decisions 0014, 0021), at
             # the place link_lyrebird.resources.native_library looks for them.
             *(arg for native, _ in natives for arg in ("--add-binary", f"{native}{destination}")),
             str(REPO_ROOT / "src" / "link_lyrebird" / "__main__.py"),
         ]
     )
-    exe = (
-        REPO_ROOT
-        / "dist"
-        / "lyrebird"
-        / ("lyrebird.exe" if sys.platform == "win32" else "lyrebird")
-    )
-    print(f"built {exe}")
+    target = REPO_ROOT / "dist" / bundle_name(chosen)
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(exist_ok=True)
+    shutil.move(build / "dist" / "lyrebird", target)
+    exe = target / ("lyrebird.exe" if win else "lyrebird")
+    print(f"built {exe} ({chosen} viewer)")
     return 0 if exe.is_file() else 1
 
 

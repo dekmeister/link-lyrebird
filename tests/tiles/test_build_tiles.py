@@ -79,9 +79,9 @@ links:
     return path
 
 
-@pytest.fixture(scope="module")
-def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    folder = tmp_path_factory.mktemp("tiles with spaces é")
+def build_inputs(folder: Path) -> Path:
+    """The synthetic DEM, image and scenario of these tests; returns the scenario."""
+    folder.mkdir(parents=True, exist_ok=True)
     write_geographic_dem(
         folder / "dem.tif",
         plane,
@@ -93,12 +93,17 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
         holes=[HOLE],
     )
     write_image(folder / "image.tif")
-    scenario = write_scenario(
+    return write_scenario(
         folder,
         "  dem: {path: dem.tif, vertical_datum: WGS84_ellipsoid, kind: DTM}\n"
         "  imagery: {path: image.tif}",
     )
-    build_tiles(load_scenario(scenario), folder / "out")
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("tiles with spaces é")
+    build_tiles(load_scenario(build_inputs(folder)), folder / "out")
     return folder
 
 
