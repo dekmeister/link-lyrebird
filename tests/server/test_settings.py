@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from link_lyrebird.cli.main import main
-from link_lyrebird.server import LocalServer, Response, RunApi, RunsApi, Settings
+from link_lyrebird.server import LocalServer, Response, RunApi, RunsApi, Settings, settings_path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -108,3 +108,21 @@ def test_only_listed_runs_open_and_tiles_are_compared(tmp_path: Path) -> None:
         reply = json.loads(RunApi(runs / "a b", tiles)("tiles", {}).body)
         assert reply["same_dem"] is same
     assert json.loads(RunApi(runs / "a b")("tiles", {}).body)["same_dem"] is None
+
+
+@pytest.mark.unit
+def test_without_a_home_folder_settings_last_for_the_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Windows service account can have neither APPDATA nor a profile; serve must still run."""
+
+    def no_home() -> Path:
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(Path, "home", no_home)
+    assert settings_path({}) is None
+    settings = Settings(None)
+    assert settings.read() == {}
+    assert settings.write(b'{"theme": "light"}') == {"theme": "light"}
+    assert settings.read() == {"theme": "light"}
+    assert settings.write(b'{"theme": null}') == {}

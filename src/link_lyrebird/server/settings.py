@@ -54,23 +54,33 @@ ONLINE_KEYS: dict[str, Check] = {
 }
 
 
-def settings_path(environ: Mapping[str, str] = os.environ) -> Path:
-    """``%APPDATA%`` on Windows, ``$XDG_CONFIG_HOME`` or ``~/.config`` elsewhere."""
+def settings_path(environ: Mapping[str, str] = os.environ) -> Path | None:
+    """``%APPDATA%`` on Windows, ``$XDG_CONFIG_HOME`` or ``~/.config`` elsewhere.
+
+    None if the system names neither that folder nor a home folder.
+    """
     name = "APPDATA" if sys.platform == "win32" else "XDG_CONFIG_HOME"
     base = environ.get(name)
-    return (Path(base) if base else Path.home() / ".config") / "link-lyrebird" / "viewer.json"
+    try:
+        folder = Path(base) if base else Path.home() / ".config"
+    except RuntimeError:  # no home folder
+        return None
+    return folder / "link-lyrebird" / "viewer.json"
 
 
 class Settings:
-    """Reads and writes the file at ``path``."""
+    """Reads and writes the file at ``path``; without one, settings last as long as this object."""
 
-    def __init__(self, path: Path, *, online: bool = False) -> None:
+    def __init__(self, path: Path | None, *, online: bool = False) -> None:
         self.path = path
         self._keys = {**KEYS, **(ONLINE_KEYS if online else {})}
         self._lock = threading.Lock()
+        self._unsaved: dict[str, object] = {}
 
     def read(self) -> dict[str, object]:
         """The valid settings in the file; empty if it is missing or damaged."""
+        if self.path is None:
+            return dict(self._unsaved)
         try:
             stored = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -94,6 +104,9 @@ class Settings:
                 raise SettingsError(f"setting {key!r} has an invalid value")
         with self._lock:
             merged = {k: v for k, v in {**self.read(), **changes}.items() if v is not None}
+            if self.path is None:
+                self._unsaved = merged
+                return dict(merged)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             part = self.path.with_name(f"{self.path.name}.{os.getpid()}.part")
             # The file can hold a token, so only its owner may read it.

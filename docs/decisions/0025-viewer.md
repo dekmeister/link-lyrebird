@@ -155,3 +155,7 @@ end. These are in addition to the items marked **review** above.
 15. The performance targets of UI-SPEC section 12 have no `bench` tests yet. They are
     optional by the owner's ruling, and no machine figures exist.
 16. The embedded window test is for Windows and skips if the WebView2 folder is absent.
+17. Where the system names no settings or home folder, settings last for one session. CI's
+    Windows executable test found that `lyrebird serve` crashed there.
+18. The browser tests draw text without hinting or subpixel colour, so that the baselines
+    can be compared between Linux machines.
