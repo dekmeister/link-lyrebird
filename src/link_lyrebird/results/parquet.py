@@ -18,6 +18,7 @@ import numpy as np
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 
 _COMPRESSION = "zstd"
+ROW_GROUP_ROWS = 262_144
 
 
 def _pyarrow() -> tuple[Any, Any]:
@@ -32,35 +33,54 @@ def _pyarrow() -> tuple[Any, Any]:
     return pa, pq
 
 
+def _arrow(pa: Any, column: Column, first: int, last: int) -> Any:
+    """Rows [first, last) of a column as an Arrow array; NaN becomes null."""
+    part = column.values[first:last]
+    if column.kind is Kind.FLOAT64:
+        values = np.asarray(part, dtype=np.float64)
+        return pa.array(values, type=pa.float64(), mask=np.isnan(values))
+    if column.kind is Kind.INT64:
+        return pa.array(np.asarray(part, dtype=np.int64), type=pa.int64())
+    if column.kind is Kind.STRING:
+        return pa.array([None if v is None else str(v) for v in part], type=pa.string())
+    return pa.array([list(row) for row in part], type=pa.list_(pa.string()))
+
+
 def write_parquet(table: ResultsTable, path: Path, metadata: dict[str, str]) -> None:
-    """Write ``table`` to ``path`` (which must not exist)."""
+    """Write ``table`` to ``path`` (which must not exist).
+
+    One row group at a time, so a long run's table is not copied whole.
+    """
     pa, pq = _pyarrow()
-    arrays = []
-    fields = []
-    for column in table.columns:
-        if column.kind is Kind.FLOAT64:
-            values = np.asarray(column.values, dtype=np.float64)
-            array = pa.array(values, type=pa.float64(), mask=np.isnan(values))
-        elif column.kind is Kind.INT64:
-            array = pa.array(np.asarray(column.values, dtype=np.int64), type=pa.int64())
-        elif column.kind is Kind.STRING:
-            array = pa.array(
-                [None if v is None else str(v) for v in column.values], type=pa.string()
+    types = {
+        Kind.FLOAT64: pa.float64(),
+        Kind.INT64: pa.int64(),
+        Kind.STRING: pa.string(),
+        Kind.FLAGS: pa.list_(pa.string()),
+    }
+    schema = pa.schema(
+        [
+            pa.field(
+                c.name,
+                types[c.kind],
+                nullable=True,
+                metadata={b"description": c.description.encode()} if c.description else None,
             )
-        else:
-            array = pa.array([list(row) for row in column.values], type=pa.list_(pa.string()))
-        arrays.append(array)
-        meta = {b"description": column.description.encode()} if column.description else None
-        fields.append(pa.field(column.name, array.type, nullable=True, metadata=meta))
-    schema = pa.schema(fields, metadata={k.encode(): v.encode() for k, v in metadata.items()})
-    with path.open("xb") as handle:
-        pq.write_table(
-            pa.Table.from_arrays(arrays, schema=schema),
-            handle,
-            compression=_COMPRESSION,
-            use_dictionary=False,
-            write_statistics=True,
-        )
+            for c in table.columns
+        ],
+        metadata={k.encode(): v.encode() for k, v in metadata.items()},
+    )
+    with (
+        path.open("xb") as handle,
+        pq.ParquetWriter(
+            handle, schema, compression=_COMPRESSION, use_dictionary=False, write_statistics=True
+        ) as writer,
+    ):
+        # At least one pass, so an empty table still writes a file with its schema.
+        for first in range(0, max(table.rows, 1), ROW_GROUP_ROWS):
+            last = min(first + ROW_GROUP_ROWS, table.rows)
+            arrays = [_arrow(pa, c, first, last) for c in table.columns]
+            writer.write_table(pa.Table.from_arrays(arrays, schema=schema))
 
 
 def read_parquet(path: Path) -> tuple[ResultsTable, dict[str, str]]:

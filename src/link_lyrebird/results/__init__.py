@@ -6,15 +6,18 @@ without it.
 
 from link_lyrebird.results.csv_export import results_csv
 from link_lyrebird.results.run_folder import (
+    ENVELOPES_FILE,
     MANIFEST_FILE,
     RESULTS_FILE,
     RunFolderError,
+    read_envelopes,
     read_run,
     write_run,
 )
 from link_lyrebird.results.table import Column, Kind, ResultsTable, ResultsTableError
 
 __all__ = [
+    "ENVELOPES_FILE",
     "MANIFEST_FILE",
     "RESULTS_FILE",
     "Column",
@@ -22,6 +25,7 @@ __all__ = [
     "ResultsTable",
     "ResultsTableError",
     "RunFolderError",
+    "read_envelopes",
     "read_run",
     "results_csv",
     "write_run",

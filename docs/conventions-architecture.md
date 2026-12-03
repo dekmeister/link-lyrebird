@@ -493,8 +493,8 @@ A run is computed once, in full, before replay. The pipeline works at two rates 
 ### Performance measures
 
 - DEM access uses windowed reads with an in-memory tile cache.
-- Links and time chunks are independent, so they run in parallel across processes.
-- Profiles for a fixed-to-moving link are cached by quantised endpoint position.
+- Links and time chunks are independent, so they run in parallel across processes. The chunks do not depend on the number of processes, so serial and parallel runs give byte-identical results (decision 0022).
+- Profiles are cached by their exact end points, never by rounded ones, so a cached profile is the one that would have been computed (decision 0022).
 - Later option: adaptive refinement of the analysis step where margin is near threshold or changing quickly.
 
 ### Replay data
@@ -569,6 +569,7 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 - The manifest is a JSON file holding the scenario file as run, a SHA-256 hash of every input file, the software version, each model's standard and implementation version, and the run time.
 - A run is immutable. Changing anything produces a new run.
 - The run folder holds `results.parquet` and `manifest.json`. The worst and best rows store the terms of the sample where each occurred, in columns named `_at_min` and `_at_max`. A row's flags are a list of names that the manifest explains, and the run identifier is derived from the hashes of the inputs and the software versions (decision 0013).
+- The run folder also holds `envelopes.parquet`: for each link, bins of 16, 64, 256 and so on consecutive steps with the smallest and largest value of each plotted series, the number of missing steps and the flags. Its hash is in the manifest (decision 0022).
 
 ### Exports
 

@@ -186,6 +186,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "(default: $LYREBIRD_FROZEN_EXE).",
     )
     group.addoption(
+        "--bench",
+        action="store_true",
+        default=False,
+        help="Run the 'bench' tests: 4-hour runs against this machine's budgets (minutes).",
+    )
+    group.addoption(
         "--p528-tables",
         action="store_true",
         default=False,
@@ -290,6 +296,8 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
         _missing_reference(item.config, str(reason))
     if item.get_closest_marker("frozen") and not item.config.getoption("--frozen-exe"):
         pytest.skip("frozen test: no executable given (use --frozen-exe or $LYREBIRD_FROZEN_EXE)")
+    if item.get_closest_marker("bench") and not item.config.getoption("--bench"):
+        pytest.skip("benchmark: run with --bench")
 
 
 @pytest.hookimpl(wrapper=True)

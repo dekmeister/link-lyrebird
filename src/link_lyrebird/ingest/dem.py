@@ -19,8 +19,8 @@ Sampling (design doc 7.1):
 - The height is converted to ellipsoidal (WGS 84) with h = H + N when the
   DEM's datum is orthometric (design doc 4.3), using the scenario's geoid grid.
 
-The whole band is read into memory once. Windowed reads and a tile cache are
-the Stage 10 performance work (design doc 11.3).
+Only the tiles a query touches are read, and recent ones are kept in memory
+(:mod:`link_lyrebird.ingest.raster_tiles`; design doc 11.3).
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from link_lyrebird.geometry.datum import (
 )
 from link_lyrebird.geometry.ellipsoid import WGS84
 from link_lyrebird.ingest.gis import offline_env, require_local_path
+from link_lyrebird.ingest.raster_tiles import RasterReadError, RasterTiles
 from link_lyrebird.ingest.source_crs import SourceCrs, SourceCrsError, source_crs
 
 FloatArray = npt.NDArray[np.float64]
@@ -69,7 +70,7 @@ class DemInfo:
 
 
 class DemReader:
-    """A DEM held in memory, sampled at internal-frame positions.
+    """A DEM sampled at internal-frame positions.
 
     Construct with :func:`open_dem`.
     """
@@ -77,15 +78,13 @@ class DemReader:
     def __init__(
         self,
         info: DemInfo,
-        values: FloatArray,
-        valid: npt.NDArray[np.bool_],
+        tiles: RasterTiles,
         inverse_affine: tuple[float, float, float, float, float, float],
         crs: SourceCrs,
         geoid: GeoidGrid | None,
     ) -> None:
         self.info = info
-        self._values = values
-        self._valid = valid
+        self.tiles = tiles
         self._inv = inverse_affine
         self._crs = crs
         self._geoid = geoid
@@ -124,10 +123,16 @@ class DemReader:
             lo, hi = coord[:-1], coord[1:]
             first = np.floor(np.minimum(lo, hi)) + 1.0
             last = np.floor(np.maximum(lo, hi) - 1e-12)
-            for i in np.flatnonzero(last >= first):
-                lines = np.arange(first[i], last[i] + 0.5)
-                frac = (lines - lo[i]) / (hi[i] - lo[i])
-                out.append(distance_m[i] + frac * (distance_m[i + 1] - distance_m[i]))
+            i = np.flatnonzero(last >= first)
+            if i.size == 0:
+                continue
+            # Every line first[i], first[i] + 1, ..., last[i] of each interval i, in order.
+            count = (last[i] - first[i]).astype(np.intp) + 1
+            i = np.repeat(i, count)
+            starts = np.repeat(np.cumsum(count) - count, count)
+            lines = first[i] + (np.arange(i.size) - starts)
+            frac = (lines - lo[i]) / (hi[i] - lo[i])
+            out.append(distance_m[i] + frac * (distance_m[i + 1] - distance_m[i]))
         if not out:
             return np.empty(0)
         return np.concatenate(out)
@@ -143,7 +148,7 @@ class DemReader:
         # Fractional pixel coordinates; pixel (r, c) has its centre at (c + 0.5, r + 0.5).
         col = a * x + b * y + c - 0.5
         row = d * x + e * y + f - 0.5
-        rows, cols = self._values.shape
+        rows, cols = self.tiles.shape
         out = np.full(col.shape, np.nan)
         if cols < 2 or rows < 2:
             return out.reshape(shape)
@@ -156,18 +161,20 @@ class DemReader:
             ri = np.clip(np.floor(row[idx]), 0, rows - 2).astype(np.intp)
             tx = col[idx] - ci
             ty = row[idx] - ri
-            v = self._values
-            ok = (
-                self._valid[ri, ci]
-                & self._valid[ri, ci + 1]
-                & self._valid[ri + 1, ci]
-                & self._valid[ri + 1, ci + 1]
-            )
+            try:
+                z, valid = self.tiles.pixels(
+                    np.concatenate([ri, ri, ri + 1, ri + 1]),
+                    np.concatenate([ci, ci + 1, ci, ci + 1]),
+                )
+            except RasterReadError as exc:
+                raise TerrainError(f"DEM {exc}") from exc
+            v00, v01, v10, v11 = z.reshape(4, -1)
+            ok = valid.reshape(4, -1).all(axis=0)
             z = (
-                v[ri, ci] * (1 - tx) * (1 - ty)
-                + v[ri, ci + 1] * tx * (1 - ty)
-                + v[ri + 1, ci] * (1 - tx) * ty
-                + v[ri + 1, ci + 1] * tx * ty
+                v00 * (1 - tx) * (1 - ty)
+                + v01 * tx * (1 - ty)
+                + v10 * (1 - tx) * ty
+                + v11 * tx * ty
             )
             out[idx] = np.where(ok, z, np.nan)
         return out.reshape(shape)
@@ -216,7 +223,7 @@ def open_dem(
     kind: Literal["DSM", "DTM"],
     geoid_grids: Mapping[str, Path],
 ) -> DemReader:
-    """Open a DEM and read its first band (design doc 7.1).
+    """Open a DEM: check its first band, CRS and datum (design doc 7.1).
 
     Raises:
         TerrainError: the file cannot be read, is not north-up, has no CRS, its
@@ -235,7 +242,6 @@ def open_dem(
                 raise TerrainError(f"DEM {local}: no CRS; a DEM must declare its horizontal CRS")
             wkt = dataset.crs.to_wkt()
             transform = dataset.transform
-            band = dataset.read(1).astype(np.float64)
             nodata = dataset.nodata
             width, height = dataset.width, dataset.height
     except RasterioError as exc:
@@ -247,9 +253,6 @@ def open_dem(
     except SourceCrsError as exc:
         raise TerrainError(f"DEM {local}: {exc}") from exc
     horizontal = crs.horizontal
-    valid = ~np.isnan(band)
-    if nodata is not None and not math.isnan(nodata):
-        valid &= band != nodata
     geoid: GeoidGrid | None = None
     if vertical_datum not in (WGS84_ELLIPSOIDAL, ELLIPSOIDAL):
         grid = geoid_grids.get(vertical_datum)
@@ -279,8 +282,7 @@ def open_dem(
     )
     return DemReader(
         info,
-        band,
-        valid,
+        RasterTiles(local, (height, width), nodata),
         (inv.a, inv.b, inv.c, inv.d, inv.e, inv.f),
         crs,
         geoid,

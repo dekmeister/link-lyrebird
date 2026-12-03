@@ -74,7 +74,7 @@ class ResultsTable:
                     raise ResultsTableError(f"column {column.name!r} must be int64")
             elif column.kind is Kind.FLAGS and (
                 not isinstance(column.values, tuple)
-                or any(list(row) != sorted(set(row)) for row in column.values)
+                or any(list(row) != sorted(set(row)) for row in set(column.values))
             ):
                 raise ResultsTableError(f"column {column.name!r}: flags are sorted and unique")
 

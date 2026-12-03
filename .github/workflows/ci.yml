@@ -55,6 +55,8 @@ jobs:
         run: python tools/licence_guard.py --inventory build/licence-inventory.md
       - name: Tests with coverage
         run: pytest --cov --cov-report=term --req-report build/req-report-${{ matrix.os }}.json
+      - name: Benchmarks (decision 0022)
+        run: pytest -m bench --bench -s --req-report build/req-report-bench-${{ matrix.os }}.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

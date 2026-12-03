@@ -18,6 +18,10 @@ Steps, in the order of design doc 11.2:
    carry the terms of the sample where they occurred, so they add up. A
    window that is empty or holds a missing sample has no result.
 
+Steps 3 to 5 run in chunks of consecutive analysis steps, one task per link
+per chunk, in one process or several (:mod:`link_lyrebird.execution`; decision
+0022). The chunks are the same however many processes there are.
+
 Everything here is deterministic: no wall-clock time, no random numbers and
 no unordered iteration reach the results.
 """
@@ -44,6 +48,7 @@ from link_lyrebird.antenna import (
     Polarisation,
     mismatch_loss_db,
 )
+from link_lyrebird.execution import TaskRunner, WorkerError, default_jobs
 from link_lyrebird.geometry import (
     Attitude,
     DatumError,
@@ -790,6 +795,13 @@ def slow_terms(
     distance = geodesic_inverse(tx_lat, tx_lon, rx_lat, rx_lon).distance_m
     out.distance_m[idx] = distance
 
+    grids: dict[str, GeoidGrid] = {}
+
+    def geoid(datum: str) -> GeoidGrid:
+        if datum not in grids:
+            grids[datum] = GeoidGrid(geoid_grids[datum], datum)
+        return grids[datum]
+
     def heights(selected: Selected) -> tuple[FloatArray, FloatArray]:
         if selected.model.height_reference == "ellipsoidal":
             return np.asarray(tx_h), np.asarray(rx_h)
@@ -808,7 +820,7 @@ def slow_terms(
             return np.asarray(tx_h) - ends[:, 0], np.asarray(rx_h) - ends[:, 1]
         datum = selected.selection.msl_datum
         assert datum is not None  # the loader requires it for MSL models
-        grid = GeoidGrid(geoid_grids[datum], datum)
+        grid = geoid(datum)
         try:
             return (
                 np.asarray(tx_h) - grid.undulation_m(tx_lat, tx_lon),
@@ -849,7 +861,7 @@ def slow_terms(
             datum = selected.selection.msl_datum
             assert datum is not None
             try:
-                profile = profile.with_geoid(GeoidGrid(geoid_grids[datum], datum))
+                profile = profile.with_geoid(geoid(datum))
             except DatumError as exc:
                 raise RunError(f"link {link.id!r}: {model.id}: {exc}") from exc
         return profile
@@ -1206,24 +1218,38 @@ def aggregate_link(
     at_max = np.full(n, -1, dtype=np.int64)
     mean_dbm = np.full(n, np.nan)
     flags = row_flags(analysis_t)
-    for i in range(n):
-        window = p[lo[i] : hi[i]]
-        if window.size == 0:
-            flags[i].add("empty_window")
-            continue
-        for name, mask in terms.notes.items():
-            if np.any(mask[lo[i] : hi[i]]):
-                flags[i].add(name)
-        if np.any(np.isnan(window)):
-            for name, mask in terms.reasons.items():
-                if np.any(mask[lo[i] : hi[i]]):
-                    flags[i].add(name)
-            continue
-        at_min[i] = lo[i] + int(np.argmin(window))
-        at_max[i] = lo[i] + int(np.argmax(window))
-        # Mean in linear watts (design doc 3.1: dB values are never averaged).
-        total_w = math.fsum(np.power(10.0, window / 10.0) * 1e-3)
-        mean_dbm[i] = 10.0 * math.log10(total_w / window.size / 1e-3) if total_w > 0 else -math.inf
+    count = hi - lo
+
+    def steps_with(mask: BoolArray) -> BoolArray:
+        """Steps with a True sample in their window."""
+        total = np.concatenate([[0], np.cumsum(mask)])
+        return np.asarray(total[hi] > total[lo])
+
+    def add_flag(name: str, steps: BoolArray) -> None:
+        for i in np.flatnonzero(steps):
+            flags[i].add(name)
+
+    missing = steps_with(np.isnan(p))
+    add_flag("empty_window", count == 0)
+    for name, mask in terms.notes.items():
+        add_flag(name, steps_with(mask))
+    for name, mask in terms.reasons.items():
+        add_flag(name, missing & steps_with(mask))
+    # Mean in linear watts (design doc 3.1: dB values are never averaged).
+    p_w = np.power(10.0, p / 10.0) * 1e-3
+    for i in np.flatnonzero((count > 0) & ~missing).tolist():
+        first, last = int(lo[i]), int(hi[i])
+        if last - first == 1:
+            at_min[i] = at_max[i] = first
+            total_w = float(p_w[first])
+        else:
+            window = p[first:last]
+            at_min[i] = first + int(np.argmin(window))
+            at_max[i] = first + int(np.argmax(window))
+            total_w = math.fsum(p_w[first:last])
+        mean_dbm[i] = (
+            10.0 * math.log10(total_w / (last - first) / 1e-3) if total_w > 0 else -math.inf
+        )
     has = at_min >= 0
 
     def pick(series: FloatArray, where: npt.NDArray[np.int64]) -> FloatArray:
@@ -1239,7 +1265,7 @@ def aggregate_link(
     values: dict[str, npt.NDArray[np.generic]] = {
         "step": np.rint(analysis_t / timelines.analysis_step_s).astype(np.int64),
         "time_s": analysis_t.copy(),
-        "samples": (hi - lo).astype(np.int64),
+        "samples": count.astype(np.int64),
         "rx_power_min_dbm": min_dbm,
         "rx_power_mean_dbm": np.where(has, mean_dbm, np.nan),
         "rx_power_max_dbm": max_dbm,
@@ -1269,8 +1295,15 @@ def aggregate_link(
         values[f"time_at_{label}_s"] = pick(fast_t, where)
         for stem, unit, attr in _SAMPLE_TERMS:
             values[f"{stem}_at_{label}_{unit}"] = pick(getattr(terms, attr), where)
-    flag_rows = tuple(tuple(sorted(constant_flags | row)) for row in flags)
-    return LinkRows(values, flag_rows)
+    # One tuple per distinct set of flags: most rows share a few.
+    shared: dict[frozenset[str], tuple[str, ...]] = {}
+    flag_rows = []
+    for row in flags:
+        key = frozenset(row)
+        if key not in shared:
+            shared[key] = tuple(sorted(constant_flags | key))
+        flag_rows.append(shared[key])
+    return LinkRows(values, tuple(flag_rows))
 
 
 # Slow-model columns, as (column, SlowTerms field).
@@ -1362,21 +1395,32 @@ _ORDER.append("flags")
 RESULT_COLUMNS: tuple[str, ...] = tuple(_ORDER)
 
 
-def _table(link_id: str, rows: LinkRows) -> ResultsTable:
-    n = len(rows.flags)
+def _results_table(links: list[tuple[str, list[LinkRows]]]) -> ResultsTable:
+    """One table from every link's chunks, in link order then step order.
+
+    Takes each chunk's columns out as it stacks them, so the rows are not held
+    twice (a 4-hour run at 100 Hz can have millions).
+    """
     columns: list[Column] = []
     for name in RESULT_COLUMNS:
         doc = _COLUMN_DOCS[name]
+        if name == "flags":
+            flags = tuple(row for _, parts in links for part in parts for row in part.flags)
+            columns.append(Column(name, Kind.FLAGS, flags, doc))
+            continue
         if name == "link_id":
-            columns.append(Column(name, Kind.STRING, np.array([link_id] * n, dtype=object), doc))
-        elif name == "propagation_mode":
-            columns.append(Column(name, Kind.STRING, rows.values[name], doc))
-        elif name == "flags":
-            columns.append(Column(name, Kind.FLAGS, rows.flags, doc))
-        elif name in ("step", "samples"):
-            columns.append(Column(name, Kind.INT64, rows.values[name], doc))
-        else:
-            columns.append(Column(name, Kind.FLOAT64, rows.values[name], doc))
+            ids = [np.full(len(p.flags), lid, dtype=object) for lid, parts in links for p in parts]
+            columns.append(Column(name, Kind.STRING, np.concatenate(ids), doc))
+            continue
+        values = np.concatenate([part.values.pop(name) for _, parts in links for part in parts])
+        kind = (
+            Kind.STRING
+            if name == "propagation_mode"
+            else Kind.INT64
+            if name in ("step", "samples")
+            else Kind.FLOAT64
+        )
+        columns.append(Column(name, kind, values, doc))
     return ResultsTable(tuple(columns))
 
 
@@ -1523,15 +1567,166 @@ def _selection_record(selected: Selected) -> dict[str, object]:
     }
 
 
+# --------------------------------------------------------------------------
+# Tasks: what one process computes at a time (design doc 11.3; decision 0022)
+# --------------------------------------------------------------------------
+
+CHUNK_FAST_SAMPLES = 50_000
+"""Most fast samples in a chunk (unless one step alone has more)."""
+CHUNK_SLOW_STEPS = 128
+"""Most analysis steps in a chunk when a link has a slow model (tens of ms per step)."""
+
+
+@dataclass(frozen=True)
+class RunContext:
+    """What every process needs once: the scenario and its loaded patterns."""
+
+    scenario: Scenario
+    patterns: dict[str, GainPattern]
+    strict: bool
+
+
+class RunState:
+    """One process's view of a run: the context, with the terrain opened when first used."""
+
+    def __init__(self, context: RunContext) -> None:
+        self.context = context
+        self._terrain: Terrain | None = None
+
+    def link(self, link_id: str) -> tuple[Link, End, End]:
+        scenario, patterns = self.context.scenario, self.context.patterns
+        link = next(lk for lk in scenario.document.links if lk.id == link_id)
+        return link, _end(scenario, link.tx, patterns), _end(scenario, link.rx, patterns)
+
+    def terrain(self) -> Terrain:
+        if self._terrain is None:
+            environment = self.context.scenario.document.environment
+            try:
+                self._terrain = open_terrain(environment, environment.geoid_grids)
+            except TerrainError as exc:
+                raise RunError(f"environment: {exc}") from exc
+            assert self._terrain is not None  # the loader requires a DEM for profile models
+        return self._terrain
+
+
+@dataclass(frozen=True)
+class ProbeTask:
+    """Find one link's terrain limit on the analysis step."""
+
+    link_id: str
+    tx_track: Track
+    rx_track: Track
+    times_s: FloatArray
+
+
+def probe_link(state: RunState, task: ProbeTask) -> StepProbe | None:
+    link, tx, rx = state.link(task.link_id)
+    return terrain_step_limit(
+        link, tx, rx, task.tx_track, task.rx_track, task.times_s, state.terrain()
+    )
+
+
+@dataclass(frozen=True)
+class ChunkTask:
+    """Compute one link over one run of consecutive analysis steps."""
+
+    link_id: str
+    timelines: Timelines
+    """The run's timelines, cut to the chunk's steps and their fast samples."""
+    tx_track: Track
+    rx_track: Track
+    slow_tracks: tuple[Track, Track] | None
+    """Transmit and receive tracks at the step centres, if the link has a slow model."""
+    assumed_from_gps_ns: int | None
+    """Rows at or after this instant rest on the leap-second assumption (decision 0010)."""
+
+
+@dataclass(frozen=True)
+class ChunkResult:
+    rows: LinkRows
+    model_flags: frozenset[str]
+    """Model flags that occurred, for the manifest's explanations."""
+
+
+def compute_chunk(state: RunState, task: ChunkTask) -> ChunkResult:
+    """Fast terms, slow terms and aggregation of one chunk (design doc 11.2 steps 3 to 6)."""
+    environment = state.context.scenario.document.environment
+    geoid_grids = dict(environment.geoid_grids)
+    link, tx, rx = state.link(task.link_id)
+    radios = _radios(link, tx, rx)
+    chosen = _models(link)
+    timelines = task.timelines
+    terms = fast_terms(
+        tx,
+        rx,
+        task.tx_track,
+        task.rx_track,
+        link.frequency_hz,
+        radios,
+        _reflection(chosen, geoid_grids, environment.k_factor),
+    )
+    constant = frozenset(
+        {f"tx_{f.value}" for f in tx.pattern.flags(link.frequency_hz)}
+        | {f"rx_{f.value}" for f in rx.pattern.flags(link.frequency_hz)}
+    )
+    model_flags: set[str] = set()
+    slow = None
+    if task.slow_tracks is not None:
+        slow = slow_terms(
+            link,
+            chosen,
+            tx,
+            rx,
+            *task.slow_tracks,
+            timelines.analysis_t_s,
+            geoid_grids,
+            state.context.strict,
+            state.terrain() if any(s.model.needs_profile for s in chosen) else None,
+        )
+        assert slow is not None
+        lo, hi = window_bounds(
+            timelines.fast_t_s, timelines.analysis_t_s, timelines.analysis_step_s
+        )
+        apply_slow_terms(terms, slow, lo, hi)
+        model_flags.update(*slow.flags)
+
+    def row_flags(analysis_t: FloatArray) -> list[set[str]]:
+        rows: list[set[str]] = [set() for _ in range(analysis_t.size)]
+        if task.assumed_from_gps_ns is not None:
+            instants = timelines.epoch_gps_ns + np.rint(analysis_t * 1e9).astype(np.int64)
+            for i in np.flatnonzero(instants >= task.assumed_from_gps_ns):
+                rows[i].add("leap_second_assumed")
+        return rows
+
+    rows = aggregate_link(terms, radios, timelines, constant, row_flags, slow)
+    for row in set(rows.flags):
+        model_flags |= {f for f in row if f.startswith("two_ray_")}
+    return ChunkResult(rows, frozenset(model_flags))
+
+
+def chunk_bounds(timelines: Timelines, slow: bool) -> list[tuple[int, int]]:
+    """Analysis-step ranges [first, last) of a run's chunks.
+
+    They depend on the timelines and on whether any link has a slow model, and
+    never on the number of processes: that is what makes serial and parallel
+    runs the same computation (decision 0022).
+    """
+    per_step = max(1, math.ceil(timelines.analysis_step_s / timelines.fast_step_s))
+    size = max(1, CHUNK_FAST_SAMPLES // per_step)
+    if slow:
+        size = min(size, CHUNK_SLOW_STEPS)
+    n = timelines.analysis_t_s.size
+    return [(first, min(first + size, n)) for first in range(0, n, size)]
+
+
 def _terrain_default_step(
+    runner: TaskRunner[RunContext, RunState],
     scenario: Scenario,
     fast: FastStep,
     epoch_gps_ns: int,
     logs: dict[str, Trajectory],
     on_links: list[str],
-    terrain: Terrain,
     terrain_links: list[str],
-    patterns: dict[str, GainPattern],
 ) -> tuple[tuple[float, str], StepProbe | None]:
     """The default analysis step with terrain (decision 0011; decision 0019).
 
@@ -1543,20 +1738,18 @@ def _terrain_default_step(
     probe_tracks = {
         pid: _track(scenario, _platform(scenario, pid), logs, probe_lines) for pid in on_links
     }
-    best: StepProbe | None = None
-    for link in scenario.document.links:
-        if link.id not in terrain_links:
-            continue
-        tx, rx = _end(scenario, link.tx, patterns), _end(scenario, link.rx, patterns)
-        probe = terrain_step_limit(
-            link,
-            tx,
-            rx,
-            probe_tracks[tx.platform_id],
-            probe_tracks[rx.platform_id],
+    tasks = [
+        ProbeTask(
+            link.id,
+            probe_tracks[link.tx.split("/")[0]],
+            probe_tracks[link.rx.split("/")[0]],
             probe_lines.fast_t_s,
-            terrain,
         )
+        for link in scenario.document.links
+        if link.id in terrain_links
+    ]
+    best: StepProbe | None = None
+    for probe in runner.run(probe_link, tasks):
         if probe is not None and (best is None or probe.step_s < best.step_s):
             best = probe
     if best is None:
@@ -1573,11 +1766,83 @@ def _terrain_default_step(
     ), best
 
 
-def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
+def _chunk_tasks(
+    scenario: Scenario,
+    timelines: Timelines,
+    logs: dict[str, Trajectory],
+    on_links: list[str],
+    slow_links: list[str],
+    assumed_from_gps_ns: int | None,
+) -> list[ChunkTask]:
+    """Every chunk of every link, by chunk and then by link.
+
+    In that order a process that computes two links between the same antennas
+    finds the second one's profiles in its cache.
+    """
+
+    def tracks_at(times_s: FloatArray) -> dict[str, Track]:
+        return {
+            pid: _track(scenario, _platform(scenario, pid), logs, timelines, times_s)
+            for pid in on_links
+        }
+
+    def cut(track: Track, first: int, last: int) -> Track:
+        return Track(track.platform_id, track.ecef_m[first:last], track.attitude_xyzw[first:last])
+
+    tracks = tracks_at(timelines.fast_t_s)
+    slow_tracks = tracks_at(timelines.analysis_t_s) if slow_links else {}
+    lo, hi = window_bounds(timelines.fast_t_s, timelines.analysis_t_s, timelines.analysis_step_s)
+    tasks: list[ChunkTask] = []
+    for first, last in chunk_bounds(timelines, bool(slow_links)):
+        a, b = int(lo[first]), int(hi[last - 1])
+        part = replace(
+            timelines,
+            fast_t_s=timelines.fast_t_s[a:b],
+            analysis_t_s=timelines.analysis_t_s[first:last],
+        )
+        for link in scenario.document.links:
+            tx_id, rx_id = link.tx.split("/")[0], link.rx.split("/")[0]
+            slow = None
+            if link.id in slow_links:
+                slow = (
+                    cut(slow_tracks[tx_id], first, last),
+                    cut(slow_tracks[rx_id], first, last),
+                )
+            tasks.append(
+                ChunkTask(
+                    link.id,
+                    part,
+                    cut(tracks[tx_id], a, b),
+                    cut(tracks[rx_id], a, b),
+                    slow,
+                    assumed_from_gps_ns,
+                )
+            )
+    return tasks
+
+
+MIN_FAST_TASKS = 32
+"""Fewest tasks for which a run with no slow model starts worker processes by itself.
+
+Such a task takes about 0.1 to 0.2 s, so fewer would cost about as much to hand
+out as to compute. It affects speed only, never results (decision 0022)."""
+
+
+def automatic_jobs(tasks: int, slow: bool) -> int:
+    """Processes to use when the caller leaves it open: all, unless the work is small."""
+    return default_jobs() if slow or tasks >= MIN_FAST_TASKS else 1
+
+
+def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 1) -> RunOutput:
     """Compute every link of a scenario (see the module docstring).
 
     ``strict``: refuse any model call outside its validity envelope instead
     of flagging it (design doc 10.2; the default for automated test runs).
+
+    ``jobs``: how many processes to use, or None to choose by the amount of work
+    (:func:`automatic_jobs`). The results do not depend on it. Unless it is 1, a
+    script that calls this must guard its entry point with
+    ``if __name__ == "__main__":``, as Python's multiprocessing requires.
     """
     doc = scenario.document
     link_models = {link.id: _models(link) for link in doc.links}
@@ -1607,83 +1872,51 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
     logs = _ingest(scenario, on_links, table, epoch_gps_ns)
     fast = _fast_step(scenario, logs)
     patterns: dict[str, GainPattern] = {}
+    for link in doc.links:
+        for ref in (link.tx, link.rx):
+            _end(scenario, ref, patterns)  # loads the pattern
     default_analysis: tuple[float, str] | None = None
     binding: StepProbe | None = None
-    if terrain is not None and doc.scenario.analysis_step_s is None:
-        default_analysis, binding = _terrain_default_step(
-            scenario, fast, epoch_gps_ns, logs, on_links, terrain, terrain_links, patterns
-        )
-    timelines = _timelines(scenario, fast, epoch_gps_ns, default_analysis)
-    tracks = {pid: _track(scenario, _platform(scenario, pid), logs, timelines) for pid in on_links}
-    slow_tracks = (
-        {
-            pid: _track(scenario, _platform(scenario, pid), logs, timelines, timelines.analysis_t_s)
-            for pid in on_links
-        }
-        if slow_links
-        else {}
-    )
-    lo, hi = window_bounds(timelines.fast_t_s, timelines.analysis_t_s, timelines.analysis_step_s)
     model_flags: set[str] = set()
     expiry_ns = table.expiry_gps_ns()
     assumption_used = table.assume_none_after_expiry and (
         epoch_gps_ns >= expiry_ns
         or any(bool(t.provenance.get("leap_second_assumption_used")) for t in logs.values())
     )
+    parts: dict[str, list[LinkRows]] = {link.id: [] for link in doc.links}
+    try:
+        context = RunContext(scenario, patterns, strict)
+        most = default_jobs() if jobs is None else jobs
+        with TaskRunner(RunState, context, most) as runner:
+            if terrain is not None and doc.scenario.analysis_step_s is None:
+                default_analysis, binding = _terrain_default_step(
+                    runner, scenario, fast, epoch_gps_ns, logs, on_links, terrain_links
+                )
+            timelines = _timelines(scenario, fast, epoch_gps_ns, default_analysis)
+            tasks = _chunk_tasks(
+                scenario,
+                timelines,
+                logs,
+                on_links,
+                slow_links,
+                expiry_ns if assumption_used else None,
+            )
+            if jobs is None:
+                runner.limit(automatic_jobs(len(tasks), bool(slow_links)))
+            for task, result in zip(tasks, runner.run(compute_chunk, tasks), strict=True):
+                parts[task.link_id].append(result.rows)
+                model_flags |= result.model_flags
+            del tasks
+    except WorkerError as exc:
+        raise RunError(str(exc)) from exc
+    results = _results_table(list(parts.items()))
 
-    def row_flags(analysis_t: FloatArray) -> list[set[str]]:
-        rows: list[set[str]] = [set() for _ in range(analysis_t.size)]
-        if assumption_used:
-            instants = epoch_gps_ns + np.rint(analysis_t * 1e9).astype(np.int64)
-            for i in np.flatnonzero(instants >= expiry_ns):
-                rows[i].add("leap_second_assumed")
-        return rows
-
-    tables: list[ResultsTable] = []
     link_records: list[dict[str, object]] = []
     for link in doc.links:
         tx = _end(scenario, link.tx, patterns)
         rx = _end(scenario, link.rx, patterns)
         radios = _radios(link, tx, rx)
         chosen = link_models[link.id]
-        reflection = _reflection(
-            chosen, dict(doc.environment.geoid_grids), doc.environment.k_factor
-        )
-        terms = fast_terms(
-            tx,
-            rx,
-            tracks[tx.platform_id],
-            tracks[rx.platform_id],
-            link.frequency_hz,
-            radios,
-            reflection,
-        )
-        constant = frozenset(
-            {f"tx_{f.value}" for f in tx.pattern.flags(link.frequency_hz)}
-            | {f"rx_{f.value}" for f in rx.pattern.flags(link.frequency_hz)}
-        )
-        slow = None
-        if link.id in slow_links:
-            slow = slow_terms(
-                link,
-                chosen,
-                tx,
-                rx,
-                slow_tracks[tx.platform_id],
-                slow_tracks[rx.platform_id],
-                timelines.analysis_t_s,
-                dict(doc.environment.geoid_grids),
-                strict,
-                terrain,
-            )
-            assert slow is not None
-            apply_slow_terms(terms, slow, lo, hi)
-            for step_flags in slow.flags:
-                model_flags |= step_flags
-        rows = aggregate_link(terms, radios, timelines, constant, row_flags, slow)
-        for row in rows.flags:
-            model_flags |= {f for f in row if f.startswith("two_ray_")}
-        tables.append(_table(link.id, rows))
         link_records.append(
             {
                 "id": link.id,
@@ -1712,7 +1945,6 @@ def compute_run(scenario: Scenario, *, strict: bool = False) -> RunOutput:
                 "rx_pattern": _pattern_info(rx.pattern),
             }
         )
-    results = ResultsTable.concat(tables)
 
     inputs: list[InputFile] = []
     scenario_sha, scenario_size = _hash_file(scenario.source)

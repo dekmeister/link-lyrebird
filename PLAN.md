@@ -23,7 +23,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 7 | Propagation plugin framework and P.528 | Merged; CI passed on Windows and Linux (2026-11-15, [0018](docs/decisions/0018-first-ci-run.md)). Local Linux gate passes, including the frozen P.528 run. ITU table check is a 20-distance sample, run only when P.528 code changes (owner's rule). See [0014](docs/decisions/0014-propagation-plugins-and-p528.md) |
 | 8 | Terrain, line of sight, diffraction and buildings | Merged; CI passed on Windows and Linux (2026-11-30, run 46395786405), including the terrain frozen checks. Local Linux gate passes with reference data; verification matrix 121/121. Choices in [0017](docs/decisions/0017-terrain-composite-and-gdal.md) and [0019](docs/decisions/0019-stage-8-terrain-choices.md); P.528 heights open to review (ISSUE-012) |
 | 9 | Additional models: ITM and two-ray | Merged; CI passed on Windows and Linux (2026-11-30, run 46403322522), including the ITM and two-ray frozen checks. Local Linux gate passes with reference data; verification matrix 126/126. Choices in [0021](docs/decisions/0021-itm-and-two-ray.md), several open to owner review (ITM defaults, curvature bound, P.528-5 eq. 75 vertical phase) |
-| 10 | Scale and performance | Not started |
+| 10 | Scale and performance | Merged; CI not yet run on Windows or Linux at the merge. Local Linux gate passes with reference data, including the frozen parallel run and the 4-hour benchmarks; verification matrix 131/131. Choices in [0022](docs/decisions/0022-scale-and-performance.md) (items 3 to 8 open to owner review), measurements in [performance.md](docs/performance.md) |
 | 11 | Exports and measured-data comparison | Not started |
 | 12 | Local server and tile pipeline | Not started |
 | 13 | Viewer | Not started |
@@ -149,6 +149,7 @@ blocked. Each stage adds the check for what it introduced:
 | 7 | A P.528 scenario runs (proves the native propagation library loads) |
 | 8 | A terrain scenario reads a GeoTIFF DEM and a GeoPackage (proves GDAL drivers and data are bundled) |
 | 9 | An ITM scenario runs |
+| 10 | `lyrebird.exe run --jobs 2` matches a one-process unfrozen run byte for byte (added because worker processes restart the executable) |
 | 11 | Every export format is written and re-read |
 | 12 | The server starts from the executable, binds to loopback and serves a run |
 | 13 | The executable opens the viewer; the Playwright suite passes against the frozen server |
@@ -498,8 +499,9 @@ multipath are covered.
 
 **Build**
 - Parallel execution across links and time chunks.
-- DEM tile cache and profile cache.
-- Min and max envelope pyramids for plotting.
+- DEM tile cache and profile cache (exact end points; decision 0022).
+- Min and max envelope pyramids for plotting (`envelopes.parquet` in the run
+  folder; decision 0022).
 - Benchmarks and a profiling report.
 
 **Exit criteria (automated)**
