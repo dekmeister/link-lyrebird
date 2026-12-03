@@ -16,8 +16,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install from the lock file (ISSUE-006)
@@ -55,7 +55,7 @@ jobs:
         run: python tools/licence_guard.py --inventory build/licence-inventory.md
       - name: Tests with coverage
         run: pytest --cov --cov-report=term --req-report build/req-report-${{ matrix.os }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports-${{ matrix.os }}
@@ -75,8 +75,8 @@ jobs:
       - name: Fix the frozen install location (path contains a space)
         shell: bash
         run: echo "LYREBIRD_FROZEN_WORKDIR=$RUNNER_TEMP/lyrebird frozen" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install from the lock file (ISSUE-006)
@@ -122,14 +122,14 @@ jobs:
           exe=dist/lyrebird/lyrebird
           if [ "$RUNNER_OS" = "Windows" ]; then exe=dist/lyrebird/lyrebird.exe; fi
           pytest -m frozen --frozen-exe "$exe" --req-report "build/req-report-frozen-${{ matrix.os }}.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: frozen-reports-${{ matrix.os }}
           path: |
             build/req-report-frozen-*.json
             build/licence-inventory-build.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
           name: lyrebird-windows-default
@@ -141,11 +141,11 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: build/artifacts
       - name: Build matrix
@@ -154,7 +154,7 @@ jobs:
           for f in build/artifacts/*/req-report-*.json; do args="$args --report $f"; done
           python tools/verification_matrix.py $args --output build/verification-status.md
           cat build/verification-status.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: verification-status
           path: build/verification-status.md
