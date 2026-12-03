@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Error, Page, sync_playwright
 
 from link_lyrebird.server import LocalServer
 
@@ -34,10 +34,18 @@ class Session:
         """Requests to anything but the server at ``url`` (``data:`` and ``blob:`` are local)."""
         return [r for r in self.requests if not r.startswith((url, "data:", "blob:"))]
 
+    def _holds(self, expression: str) -> bool:
+        try:
+            return bool(self.page.evaluate(f"!!({expression})"))
+        except Error as exc:
+            if "Execution context was destroyed" in str(exc):
+                return False  # the page is being loaded again
+            raise
+
     def wait(self, expression: str, seconds: float = 60.0) -> None:
         """Until a JavaScript expression is true. Playwright's own wait needs unsafe-eval."""
         end = time.monotonic() + seconds
-        while not self.page.evaluate(f"!!({expression})"):
+        while not self._holds(expression):
             assert time.monotonic() < end, f"not true after {seconds} s: {expression}"
             self.page.wait_for_timeout(100)
 

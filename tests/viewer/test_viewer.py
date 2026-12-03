@@ -654,6 +654,7 @@ def test_state_colours_have_contrast_in_the_design_tokens() -> None:
 
 
 BASELINES = Path(__file__).parent / "baselines"
+DIFFERENT = build_viewer.REPO_ROOT / "build" / "different-from-baseline"
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="baselines are for Linux font rendering")
@@ -673,6 +674,7 @@ def test_panels_look_like_the_baselines(open_page: OpenPage, terrain_run: Path, 
         shown.wait("document.querySelector('.series.predicted[data-lane=margin]')")
         shown.wait("document.querySelector('.profile .ray')")
         shown.page.wait_for_timeout(500)
+        wrong = {}
         for panel in ("scenario", "inspector", "profile", "timeline"):
             data = shown.page.locator(f"[data-region={panel}]").screenshot()
             file = BASELINES / f"{panel}-{theme}.png"
@@ -683,5 +685,10 @@ def test_panels_look_like_the_baselines(open_page: OpenPage, terrain_run: Path, 
                 np.asarray(Image.open(source).convert("RGB"), dtype=int)
                 for source in (io.BytesIO(data), file)
             )
-            assert got.shape == want.shape, panel
-            assert np.mean(np.abs(got - want).max(axis=2) > 40) < 0.001, (panel, theme)
+            same_size = got.shape == want.shape
+            differs = np.mean(np.abs(got - want).max(axis=2) > 40) if same_size else 1.0
+            if differs >= 0.001:
+                wrong[panel] = float(differs)
+                DIFFERENT.mkdir(parents=True, exist_ok=True)
+                (DIFFERENT / file.name).write_bytes(data)  # CI keeps these for a person to see
+        assert wrong == {}, f"the pictures are in {DIFFERENT}"

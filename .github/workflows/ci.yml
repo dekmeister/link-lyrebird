@@ -78,6 +78,7 @@ jobs:
           path: |
             build/req-report-*.json
             build/licence-inventory.md
+            build/different-from-baseline/
 
   frozen:
     name: Frozen executable (${{ matrix.os }})
