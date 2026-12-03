@@ -16,7 +16,15 @@ from playwright.sync_api import Browser, Error, Page, sync_playwright
 
 from link_lyrebird.server import LocalServer
 
-ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+ARGS = [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--ignore-gpu-blocklist",
+    # Text is then drawn the same on every Linux machine, whatever its font settings, so
+    # that the panel baselines made on one can be compared on another.
+    "--font-render-hinting=none",
+    "--disable-lcd-text",
+]
 SIZE = {"width": 1920, "height": 1080}
 
 
