@@ -25,6 +25,7 @@ class Session:
     """A page and what it did."""
 
     page: Page
+    url: str = ""
     requests: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     """Console errors (blocked by the content security policy, for example) and exceptions."""

@@ -5,6 +5,7 @@ its column name. Nothing is interpolated, averaged or converted. A missing value
 is null. JSON has no infinity, so minus infinity (a real null in a pattern) is
 the text ``"-inf"``.
 
+- ``runs``: ``runs`` is null here; the start page's server lists them.
 - ``run``: the manifest, byte for byte.
 - ``series?link=&from_s=&to_s=&max_points=``: the plotted series of a link over a
   time range. If the range holds at most ``max_points`` steps, every step;
@@ -211,6 +212,8 @@ class RunApi:
         try:
             if path == "run":
                 return Response((self.folder / MANIFEST_FILE).read_bytes())
+            if path == "runs":
+                return _reply({"folder": None, "runs": None})  # this server has one run
             if path == "czml":
                 with self._lock:
                     return Response(self._czml)
@@ -364,6 +367,15 @@ class RunApi:
             "mean": mean_rows(row),
             "state": margin_state(math.nan if worst is None else float(worst), limit),
             "marginal_margin_db": limit,
+            # Towards the other antenna, in each antenna's own frame, at the same sample.
+            "directions": {
+                end: {
+                    "theta_rad": row[f"{end}_theta_at_{STATISTICS[statistic]}_rad"],
+                    "phi_rad": row[f"{end}_phi_at_{STATISTICS[statistic]}_rad"],
+                    "gain_dbi": row[f"{end}_gain_at_{STATISTICS[statistic]}_dbi"],
+                }
+                for end in ("tx", "rx")
+            },
             "flags": [
                 asdict(f)
                 for f in self._flag_intervals

@@ -301,6 +301,14 @@ def test_display_rows_are_the_stored_row_with_losses_negative(
     assert total == pytest.approx(file[f"rx_power_{end}_dbm"][0], abs=1e-9)
     assert rows["rx_feeder_loss"]["level_dbm"] == pytest.approx(total, abs=1e-9)
     assert reply["sample_time_s"] == file[f"time_at_{end}_s"][0]
+    # Directions and gain of each antenna belong to the same sample, and tx is not rx.
+    for side in ("tx", "rx"):
+        assert reply["directions"][side] == {
+            "theta_rad": file[f"{side}_theta_at_{end}_rad"][0],
+            "phi_rad": file[f"{side}_phi_at_{end}_rad"][0],
+            "gain_dbi": file[f"{side}_gain_at_{end}_dbi"][0],
+        }
+    assert reply["directions"]["tx"] != reply["directions"]["rx"]
 
 
 @pytest.mark.e2e

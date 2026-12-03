@@ -1,7 +1,9 @@
 """The tiles of Stage 12 as CesiumJS draws them, under the server's policy (PLAN.md Stage 13)."""
 
 import io
+import json
 from collections.abc import Iterator
+from pathlib import Path
 
 import build_viewer
 import numpy as np
@@ -9,35 +11,28 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Browser
 from tiles.test_build_tiles import build_inputs
-from viewer.browser import Session, chromium, serving, session
+from viewer.browser import Session, serving, session
 
 from link_lyrebird.cli.main import EXIT_OK, main
-from link_lyrebird.server import LocalServer
-from link_lyrebird.server.http import Response
+from link_lyrebird.server import LocalServer, RunApi
 
 
 @pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
-    with chromium() as running:
-        yield running
-
-
-@pytest.fixture(scope="module")
-def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LocalServer]:
+def server(tmp_path_factory: pytest.TempPathFactory, terrain_run: Path) -> Iterator[LocalServer]:
     folder = tmp_path_factory.mktemp("globe ünï")
     scenario = build_inputs(folder / "in")
     tiles = folder / "tiles"
     assert main(["tiles", str(scenario), "--out", str(tiles), "--max-zoom", "8"]) == EXIT_OK
     build_viewer.build(folder / "bundle", "default")
-    with serving(
-        LocalServer(lambda path, query: Response(b"{}"), folder / "bundle", tiles)
-    ) as running:
+    with serving(LocalServer(RunApi(terrain_run, tiles), folder / "bundle", tiles)) as running:
         yield running
 
 
 def pixels(shown: Session) -> np.ndarray:
     """The page as an array (rows, columns, RGB)."""
-    return np.asarray(Image.open(io.BytesIO(shown.page.screenshot())).convert("RGB"), dtype=int)
+    return np.asarray(
+        Image.open(io.BytesIO(shown.page.locator("#globe").screenshot())).convert("RGB"), dtype=int
+    )
 
 
 @pytest.mark.e2e
@@ -48,7 +43,17 @@ def test_our_tiles_are_drawn_with_no_outside_request(server: LocalServer, browse
     with session(browser) as shown:
         shown.page.goto(server.url)
         shown.wait("document.documentElement.dataset.globe === 'ready'")
-        shown.page.wait_for_timeout(500)
+        # Look straight down on the tiles alone: the run is elsewhere.
+        info = json.loads((server.tiles / "tiles.json").read_text("utf-8"))  # type: ignore[operator]
+        west, south, east, north = np.radians(info["terrain"]["bounds_deg"]).tolist()
+        shown.page.evaluate(
+            """r => { document.querySelector('.globe-overlay').remove();
+                 lyrebird.globe.camera.cancelFlight();
+                 lyrebird.globe.camera.setView({ destination: r }); }""",
+            {"west": west, "south": south, "east": east, "north": north},
+        )
+        shown.page.wait_for_timeout(1500)
+        shown.wait("document.documentElement.dataset.globe === 'ready'")
         image = pixels(shown)
         assert shown.outside(server.url) == []
         assert shown.problems == []  # nothing was blocked by the content security policy

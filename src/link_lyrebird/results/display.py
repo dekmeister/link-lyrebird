@@ -281,7 +281,7 @@ def budget_rows(
         primary = float(primary_excess_db(excess, additive))
         add(
             "model_excess",
-            "Propagation model, excess over free space",
+            "Model excess loss",
             -primary + 0.0,
             "dB",
             "model_excess_db" if math.isnan(additive) else "model_excess_db - additive_loss_db",
