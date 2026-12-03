@@ -85,6 +85,12 @@ design doc holds, except where the owner ruled otherwise.
 | 14 fixed budget rows | The rows the models produce | |
 | Displayed terms sum within 0.05 dB | 0.05 dB x (rows + 1); unrounded, 1e-9 dB | Each row is rounded to 0.1 dB |
 | No antenna view | A second inspector tab | Design doc 12.4 |
+| File, Scenario, Analysis and Help menus | Left out; a theme control instead | They would hold compute actions |
+| Five rail items | Scenario and Flags (and "Online map data" in the online build) | The rest has no page |
+| Fixed y-ranges | Ranges from the stored values in view | Runs differ; a fixed range hides data |
+| Edge markers with a height | The Bullington point marked by distance only | No height is stored for it |
+| Ground shadow of the track | Left out; the drop line stays | Review log 8 |
+| Sticky headers, 2 s edge ping and similar small motion | Left out | |
 | Performance checks in CI | Optional `bench` tests | Owner, 2026-12-03 |
 
 18. **Settings.** The server takes a random port, so browser storage would be lost at
@@ -116,3 +122,36 @@ end. These are in addition to the items marked **review** above.
 5. WebView2 switches (item 6): `cli/view.py` passes Chromium switches that stop
    background requests. They do not control the runtime's own updater, and whether
    each is honoured can only be checked on a Windows machine with a network monitor.
+6. **Online terrain only.** With a token the online build shows ion world terrain
+   (asset 1, as CesiumJS's `createWorldTerrainAsync` asks for it). Online imagery is left
+   out: CesiumJS gets ion's default imagery from a third party's hosts, which the
+   allow-list would have to name.
+7. **The ion asset host is still unconfirmed, so online terrain does not load yet with a
+   real token.** Only `https://api.cesium.com` is listed. CesiumJS 26.7.0 names
+   `assets.ion.cesium.com` for a logo, and two answers on Cesium's forum (read by web
+   search on 2026-12-04) disagree: one names that host, one `assets.cesium.com`. To settle
+   it: open the online build with a token, read the blocked host in the browser's console,
+   and add it to `viewer/online/online-hosts.json`. The tests use a mocked network and
+   cannot show that the list is complete. Until then the viewer says that online terrain
+   did not load and keeps the local terrain.
+8. **Ground shadow left out.** It needs classified ground polylines, whose worker is not in
+   the bundle's list. The drop line shows the height instead.
+9. **The globe draws only when something changes** (Cesium's request-render mode), to spare
+   weak machines. Platforms move smoothly while playing.
+10. **The callout's drop line and "display terrain at the pointer"** use the drawn terrain,
+    which is simplified. They are for the eye; the second is labelled as display terrain.
+    The scale bar is also measured on the drawn surface. Design doc 12.2 says the viewer
+    does not measure results: please confirm that these three are acceptable.
+11. **Screenshot baselines** in `tests/viewer/baselines/` (scenario, inspector, profile and
+    timeline, both themes) were made by this branch and **have not been reviewed by a
+    person**. They are compared on Linux only, because font rendering differs. The globe has
+    no baseline: its tests check drawn colours and entities.
+12. **J and K** go to the flags of the active link only.
+13. Test changed: the frozen run test and the serial / parallel test now also pass the
+    pattern and building tables to `write_run`, so they compare those as well.
+14. For Stage 14 (notices): the npm packages `mersenne-twister` and `bitmap-sdf`, which
+    are in the bundle, ship no licence file. The fonts' OFL text must go with every bundle.
+    **No notices are in the executable yet, so it must not be released before Stage 14.**
+15. The performance targets of UI-SPEC section 12 have no `bench` tests yet. They are
+    optional by the owner's ruling, and no machine figures exist.
+16. The embedded window test is for Windows and skips if the WebView2 folder is absent.

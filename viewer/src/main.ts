@@ -4,6 +4,7 @@ import { button, el } from "./dom.ts";
 import { count, db, fixed } from "./format.ts";
 import { createGlobe } from "./globe.ts";
 import { chip, inspector } from "./inspector.ts";
+import { onlineSettings, worldTerrain } from "./online.ts";
 import { Layout } from "./layout.ts";
 import { linkTitle, scenarioPanel } from "./panels.ts";
 import { profilePanel } from "./profile.ts";
@@ -171,13 +172,16 @@ async function runPage(api: Api, settings: Settings): Promise<void> {
   timeline(store, api, layout, terms);
 
   const models = [...new Set(manifest.links.flatMap((l) => [l.propagation.primary, ...l.propagation.additional].map((m) => m.standard.split(/[,(]/)[0]!.trim())))];
+  const onlineFact = el("span", { class: `fact ${__ONLINE__ ? "online" : ""}` }, !__ONLINE__ ? "Offline" : settings.ion_token ? "Online build" : "Online build, no token: services off");
+  const indicator = el("div", { class: "online-indicator", role: "status", hidden: true }, "Online map data: this is not the terrain the analysis used");
+  if (__ONLINE__) { regions.globe.append(indicator); regions.rail.append(onlineSettings(settings)); }
   const status = el("span", { role: "status" });
   const right = el("span", { class: "status-flags" });
   const fact = (text: string, kind = ""): HTMLElement => el("span", { class: `fact ${kind}` }, text);
   regions.status.append(status, fact(`Computed ${manifest.run_time_utc.slice(0, 16).replace("T", " ")} UTC`), fact(`${count(manifest.timeline.analysis_steps)} steps × ${manifest.links.length} links`), fact(models.join(" · ")),
     ...(manifest.terrain ? [fact(`DEM ${manifest.terrain.dem.kind} · k = ${fixed(manifest.terrain.k_factor, 2)}`)] : [fact("No terrain in this run")]),
     ...(tiles.same_dem === false ? [fact("The displayed terrain is not the DEM the run used", "warning")] : []),
-    ...(tiles.tiles ? [] : [fact("No map tiles")]), fact(__ONLINE__ ? "Online build" : "Offline", __ONLINE__ ? "online" : ""), el("span", { class: "spacer" }), right);
+    ...(tiles.tiles ? [] : [fact("No map tiles")]), onlineFact, el("span", { class: "spacer" }), right);
 
   const refresh = (): void => {
     const { traced, display, error } = store.state;
@@ -201,7 +205,12 @@ async function runPage(api: Api, settings: Settings): Promise<void> {
   Object.assign(window, { lyrebird: handle });
   page.dataset.ready = "true";
   try {
-    const globe = await createGlobe(store, api, host, tiles.tiles);
+    const globe = await createGlobe(store, api, host, tiles.tiles, __ONLINE__ && settings.ion_token ? async () => {
+      // A refused token or a blocked host must not take the globe away.
+      try { return await worldTerrain(settings.ion_token!); } catch (error) { onlineFact.textContent = `Online terrain did not load: ${error instanceof Error ? error.message : String(error)}`; return null; }
+    } : null, (on) => {
+      if (__ONLINE__) indicator.hidden = !on;
+    });
     handle.globe = globe.widget;
     // Tests and the status bar read this: "ready" once every tile in view is drawn.
     const { scene } = globe.widget;

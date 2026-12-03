@@ -132,6 +132,8 @@ svg text { fill: var(--text-secondary); font-size: 11.5px; font-family: var(--fo
 /* Globe. Text over imagery uses the on-globe palette in both themes. */
 .trace-bar { flex: none; height: var(--size-panel-header); display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--surface-header); border-bottom: 1px solid var(--line-rule); white-space: nowrap; overflow: hidden; } .bar-chip { display: flex; gap: 10px; align-items: center; }
 #globe { position: relative; flex: 1; min-height: 0; } .cesium-widget, .cesium-widget canvas { width: 100%; height: 100%; display: block; } #globe > .cesium-widget { position: absolute; inset: 0; }
+.online-indicator { position: absolute; z-index: 2; top: 44px; left: 50%; transform: translateX(-50%); background: var(--surface-panel-raised); border: 2px solid var(--state-marginal); padding: 3px 12px; font-weight: 600; }
+.online-dialog { position: fixed; z-index: 9; left: 56px; top: 120px; width: 420px; display: grid; gap: 8px; }
 .globe-credits { position: absolute; left: 250px; bottom: 4px; font-size: 11.5px; color: var(--globe-label); } .cesium-credit-lightbox-overlay, .cesium-credit-expand-link { display: none; }
 .globe-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .globe-overlay > * { position: absolute; } .card { background: color-mix(in srgb, var(--surface-panel) 94%, transparent); border: 1px solid var(--line-rule); padding: 8px 12px; pointer-events: auto; margin: 0; }
 .layers { left: 12px; top: 12px; display: flex; flex-direction: column; gap: 4px; } .layers legend { float: left; } .layers label { display: flex; gap: 8px; align-items: center; } .layers input { min-height: 0; margin: 0; }

@@ -55,6 +55,8 @@ lyrebird export FORMAT <run> --out F    # csv, parquet, gpkg, czml, kml, outages
                                        # comparison; reads only the run folder (decision 0023)
 lyrebird tiles <scenario.yaml> --out D  # display tiles of the DEM and imagery (decision 0024)
 lyrebird serve <run> [--tiles D]       # serve a stored run at 127.0.0.1 only
+lyrebird view <run> [--tiles D] [--browser]  # serve it and open the viewer; no arguments at all
+                                       # give the start page of ./runs
 lyrebird position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
                                        # convert one position (CRS, datum, lever arm)
 lyrebird log-summary <scenario.yaml> <platform>  # read one log as a run would

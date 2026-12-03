@@ -66,7 +66,15 @@ def _scenario(tmp_path: Path, terrain: bool, keys: str, samples: int = 301) -> P
 
 
 def _bytes(output: RunOutput, folder: Path) -> tuple[bytes, bytes, dict[str, object]]:
-    write_run(folder, output.table, output.manifest, tracks=output.tracks, measured=output.measured)
+    write_run(
+        folder,
+        output.table,
+        output.manifest,
+        tracks=output.tracks,
+        measured=output.measured,
+        patterns=output.patterns,
+        buildings=output.buildings,
+    )
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     del manifest["run_time_utc"]
     return (

@@ -103,10 +103,10 @@ export function inspector(store: Store, api: Api, layout: Layout, settings: Sett
     popover = null;
     return was;
   };
-  const provenance = (row: BudgetRow, at: HTMLElement): void => {
+  const provenance = (row: BudgetRow): void => {
     closePopover();
     const text = budgetText(row);
-    const close = button("Close", () => { closePopover(); at.focus(); });
+    const close = button("Close", () => { closePopover(); focusRow(row.key); });
     const list = el("dl", {}, el("dt", {}, "Stored column"), el("dd", { class: "id" }, row.source));
     if (row.formula) list.append(el("dt", {}, "Formula"), el("dd", { class: "id" }, row.formula));
     const display = store.state.display;
@@ -119,7 +119,7 @@ export function inspector(store: Store, api: Api, layout: Layout, settings: Sett
       navigator.clipboard.writeText(text).then(() => { copied.textContent = "Copied"; }, () => { copied.textContent = "The browser refused the clipboard"; });
     });
     popover = el("div", { class: "popover", role: "dialog", "aria-label": `Where ${row.label} comes from` }, el("h3", {}, row.label), list, copy, close, copied);
-    popover.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closePopover(); at.focus(); } });
+    popover.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closePopover(); focusRow(row.key); } });
     region.append(popover);
     close.focus();
   };
@@ -207,7 +207,7 @@ export function inspector(store: Store, api: Api, layout: Layout, settings: Sett
         label, el("td", { title: line.title }, line.node), value, el("td", { class: "unit" }, row.unit), level, el("td", {}, ...flags.map((f) => badge(f.id, f.text))));
       node.addEventListener("click", (e) => { if (!(e.target as Element).closest("button")) { store.set({ selected: row.key }); focusRow(row.key); } });
       node.addEventListener("dblclick", () => trace(row.key));
-      node.addEventListener("contextmenu", (e) => { e.preventDefault(); provenance(row, node); });
+      node.addEventListener("contextmenu", (e) => { e.preventDefault(); provenance(row); });
       return node;
     });
     body.replaceChildren(...rows);
@@ -226,7 +226,7 @@ export function inspector(store: Store, api: Api, layout: Layout, settings: Sett
       const to = list[list.indexOf(row) + next];
       if (to) { store.set({ selected: to.dataset.key! }); focusRow(to.dataset.key!); }
     } else if (e.key === "Enter") trace(row.dataset.key!);
-    else if (e.key === "i") provenance(store.state.display!.rows.find((r) => r.key === row.dataset.key)!, row);
+    else if (e.key === "i") provenance(store.state.display!.rows.find((r) => r.key === row.dataset.key)!);
     else return;
     e.preventDefault();
     e.stopPropagation();

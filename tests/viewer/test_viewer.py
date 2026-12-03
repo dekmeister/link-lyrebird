@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
+import sys
 import urllib.request
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -19,6 +21,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from playwright.sync_api import Browser
+from server.test_api import measured_run
 from viewer.browser import Session, serving, session
 from viewer.conftest import DIP, FAILED, MARGINAL, OpenPage
 
@@ -214,6 +217,23 @@ def test_keyboard_works_and_is_ignored_in_the_search_field(
         assert page.locator("[data-region=inspector]").is_visible()
 
 
+def test_keys_work_after_the_popover_closes(open_page: OpenPage, terrain_run: Path) -> None:
+    with open_page(terrain_run) as shown:
+        go(shown, 10.0)
+        for close in ("Escape", "Enter"):  # Enter presses Close, which has the focus
+            shown.page.locator("tr[data-key=basic_loss]").click(button="right")
+            assert shown.page.get_by_role("dialog").is_visible()
+            # The rows are made again while the popover is open.
+            shown.page.evaluate(
+                "lyrebird.store.set({ display: {...lyrebird.store.state.display} })"
+            )
+            shown.page.keyboard.press(close)
+            assert shown.page.get_by_role("dialog").count() == 0
+            before = shown.page.evaluate("lyrebird.store.state.time_s")
+            shown.page.keyboard.press("ArrowRight")
+            assert shown.page.evaluate("lyrebird.store.state.time_s") > before, close
+
+
 def test_outages_flags_and_a_one_step_dip_at_fit_flight(
     open_page: OpenPage, long_run: Path
 ) -> None:
@@ -251,10 +271,10 @@ def test_outages_flags_and_a_one_step_dip_at_fit_flight(
         assert ys[1] - ys[0] == pytest.approx(13, abs=1)
         # A gap is a broken line: no drawn point lies inside the missing steps.
         shown.page.evaluate("lyrebird.store.zoom(1900, 2400)")
-        shown.page.wait_for_timeout(800)
-        path = shown.page.evaluate(
-            "document.querySelector('.series.predicted[data-lane=margin]').getAttribute('d')"
-        )
+        # Until the reply for this range is drawn, the line is the whole run's, far to each side.
+        drawn_path = "document.querySelector('.series.predicted[data-lane=margin]')"
+        shown.wait(f"!/M-\\d{{4}}/.test({drawn_path}.getAttribute('d'))")
+        path = shown.page.evaluate(f"{drawn_path}.getAttribute('d')")
         xs = np.array([float(x) for x in re.findall(r"[ML](-?[\d.]+) ", path)])
         left, right = (52 + (t - 1900) / 500 * width for t in (2000, 2299))
         assert not np.any((xs > left + 1) & (xs < right - 1))
@@ -270,7 +290,14 @@ def test_states_differ_without_colour(open_page: OpenPage, long_run: Path, theme
             go(shown, float(step))
             mark = shown.page.locator("tr[data-key=margin] .glyph")
             assert mark.get_attribute("data-state") == state
-            image = Image.open(io.BytesIO(mark.screenshot())).convert("L")
+            # By place, not by element: rows are made again when a trend arrives.
+            place = shown.page.evaluate(
+                """() => { const b = document.querySelector('tr[data-key=margin] .glyph')
+                     .getBoundingClientRect();
+                     return { x: b.x, y: b.y, width: b.width, height: b.height }; }"""
+            )
+            picture = shown.page.screenshot(clip=place)
+            image = Image.open(io.BytesIO(picture)).convert("L")
             grey = np.asarray(image.resize((28, 28)), dtype=float)
             background = grey[0, 0]
             seen[state] = np.abs(grey - background) > 25  # the shape only
@@ -315,6 +342,95 @@ def settled(shown: Session, wanted: dict[str, Any]) -> Any:
             break
         shown.page.wait_for_timeout(100)
     return got
+
+
+@pytest.mark.req("CONV-12.3-02")
+def test_play_speed_pause_and_scrubbing_both_ways_drive_the_globe(
+    open_page: OpenPage, long_run: Path
+) -> None:
+    # Seconds between the globe's clock and the epoch of the example (2026-01-01 00:00 UTC),
+    # through Cesium's own Julian day and seconds of day. Day 0 is read at time 0.
+    clock = "(c => c.dayNumber * 86400 + c.secondsOfDay)(lyrebird.globe.clock.currentTime)"
+    with open_page(long_run, globe=True) as shown:
+        page = shown.page
+        go(shown, 0.0)
+        start = page.evaluate(clock)
+
+        def both() -> tuple[float, float]:
+            at, time_s = page.evaluate(f"[{clock}, lyrebird.store.state.time_s]")
+            # 1 ms: seconds of the Julian epoch in float64 are good to 0.03 ms.
+            assert at - start == pytest.approx(time_s, abs=1e-3)
+            return at, time_s
+
+        page.get_by_role("button", name="300\u00d7").click()
+        page.get_by_role("button", name="Play").click()
+        shown.wait("lyrebird.store.state.time_s > 600")  # 2 s; 10 min at real speed
+        page.get_by_role("button", name="Pause").click()
+        _, paused = both()
+        page.wait_for_timeout(300)
+        assert both()[1] == paused
+        plot = page.locator(".timeline .plot").bounding_box()
+        assert plot is not None
+        width = plot["width"] - 52 - 14
+        y = plot["y"] + 120
+        page.mouse.move(plot["x"] + 52 + 0.25 * width, y)
+        page.mouse.down()
+        for part in (0.75, 0.5):  # forward, then back
+            page.mouse.move(plot["x"] + 52 + part * width, y)
+            # One pixel is 10 799 s / width; a step is 1 s.
+            assert both()[1] == pytest.approx(part * 10_799, abs=10_799 / width + 1)
+        page.mouse.up()
+
+
+@pytest.mark.req("CONV-12.4-02")
+def test_measured_values_are_drawn_over_the_prediction(open_page: OpenPage, tmp_path: Path) -> None:
+    run = measured_run(tmp_path / "measured")
+    with open_page(run) as shown:
+        assert shown.page.locator(".series.measured[data-lane]").count() == 0  # the first link
+        shown.page.locator("[data-id='link:second']").click()
+        shown.wait("document.querySelector('.series.measured[data-lane]')")
+        reply = api(shown, "series?link=second&max_points=2000")
+        present = [v for v in reply["measured"]["measured_rx_power_min_dbm"] if v is not None]
+        assert len(present) > 30
+        path = shown.page.locator(".series.measured[data-lane]").get_attribute("d") or ""
+        # One dot at the least and one at the greatest value of each step that has any.
+        assert path.count("M") == 2 * len(present)
+        assert shown.page.locator(".series.predicted[data-lane=rx_power]").count() == 1
+
+
+@pytest.mark.req("CONV-12.2-02")
+@pytest.mark.req("CONV-12.2-03")
+def test_globe_heights_are_the_stored_ellipsoidal_heights(
+    open_page: OpenPage, terrain_run: Path
+) -> None:
+    with open_page(terrain_run, globe=True) as shown:
+        go(shown, 10.0)
+        at = shown.page.evaluate("lyrebird.store.state.time_s")
+        pose = api(shown, f"platforms?time={at}%20s")["platforms"]["uav1"]
+        # WGS 84 geodetic to ECEF: N = a / sqrt(1 - e2 sin2(lat)); x = (N + h) cos(lat) cos(lon),
+        # y = (N + h) cos(lat) sin(lon), z = (N (1 - e2) + h) sin(lat).
+        a, f = 6378137.0, 1 / 298.257223563
+        e2 = f * (2 - f)
+        lat, lon, h = pose["lat_rad"], pose["lon_rad"], pose["height_m"]
+        n = a / np.sqrt(1 - e2 * np.sin(lat) ** 2)
+        want = [
+            (n + h) * np.cos(lat) * np.cos(lon),
+            (n + h) * np.cos(lat) * np.sin(lon),
+            (n * (1 - e2) + h) * np.sin(lat),
+        ]
+        got = shown.page.evaluate(
+            """() => { const g = lyrebird.globe;
+                 const p = g.dataSources.get(0).entities.getById('platform/uav1').position
+                   .getValue(g.clock.currentTime); return [p.x, p.y, p.z]; }"""
+        )
+        # 0.1 m: the aircraft is drawn between the fast samples of the CZML. A geoid shift
+        # would be 20 m (N_M in tests/pipeline/test_pipeline_terrain.py).
+        assert got == pytest.approx(want, abs=0.1)
+        callout = shown.page.locator("[data-overlay=callout]").text_content() or ""
+        assert f"{text_of(h)} m WGS 84 ellipsoid" in callout
+        # The drawn surface is never offered as a measurement.
+        assert shown.page.get_by_role("button", name=re.compile("measure", re.I)).count() == 0
+        assert "Display terrain" in (shown.page.locator(".cursor-card").text_content() or "")
 
 
 def test_trace_lights_up_the_right_things(open_page: OpenPage, terrain_run: Path) -> None:
@@ -385,7 +501,7 @@ def test_tree_hides_on_the_globe_only(open_page: OpenPage, terrain_run: Path) ->
 def test_a_flag_in_the_inbox_moves_the_cursor_and_traces(
     open_page: OpenPage, long_run: Path
 ) -> None:
-    with open_page(long_run) as shown:
+    with open_page(long_run, globe=True) as shown:
         shown.page.locator(".flag-item[data-flag=F2]").click()
         shown.wait("lyrebird.store.state.display.step_time_s === 200")
         shown.wait("document.querySelector('tr[data-key=tx_gain].traced')")
@@ -394,6 +510,8 @@ def test_a_flag_in_the_inbox_moves_the_cursor_and_traces(
         assert shown.page.locator("tr[data-key=rx_gain] .flag-badge").text_content() == "F1"
         assert shown.page.locator("tr .flag-badge").count() == 2
         assert shown.page.locator(".flag-mark[data-flag=F2]").count() == 1
+        on_globe = shown.page.locator("[data-overlay] .flag-badge").all_text_contents()
+        assert sorted(on_globe) == ["F1", "F2"]
         assert shown.page.locator(".flag-item.active[data-flag=F1]").count() == 1
         colour = shown.page.evaluate(
             "getComputedStyle(document.querySelector('tr .flag-badge')).backgroundColor"
@@ -502,3 +620,68 @@ def test_colours_and_number_formats_are_in_one_place() -> None:
             assert not re.findall(r"#[0-9a-fA-F]{3,8}\b(?![\w-])", text), path.name
         if path.name != "format.ts":
             assert "toFixed" not in text, path.name
+
+
+def luminance(colour: str) -> float:
+    """Relative luminance of #rrggbb (WCAG 2.2, its definition of relative luminance)."""
+    parts = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+@pytest.mark.unit
+def test_state_colours_have_contrast_in_the_design_tokens() -> None:
+    """WCAG 2.2, success criterion 1.4.11: 3:1 for graphics that carry meaning."""
+    text = (build_viewer.VIEWER / "src" / "tokens.css").read_text(encoding="utf-8")
+    themes = re.split(r"(?=\[data-theme=)", text)[1:]
+    assert len(themes) >= 2
+    checked = 0
+    for block in themes:
+        tokens = dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})\b", block.split("}")[0]))
+        pairs = [(f"state-{s}", "surface-panel") for s in ("good", "marginal", "failed")]
+        pairs += [("semantic-flag", "surface-panel")]
+        for front, back in pairs:
+            if front in tokens:
+                a, b = sorted((luminance(tokens[front]), luminance(tokens[back])), reverse=True)
+                assert (a + 0.05) / (b + 0.05) >= 3, (front, back, tokens[front], tokens[back])
+                checked += 1
+    everywhere = dict(re.findall(r"--(globe-[\w-]+):\s*(#[0-9a-fA-F]{6})\b", text))
+    for state in ("good", "marginal", "failed", "flag"):
+        a, b = luminance(everywhere[f"globe-{state}"]), luminance(everywhere["globe-casing"])
+        assert (a + 0.05) / (b + 0.05) >= 3, state
+        checked += 1
+    assert checked == 12
+
+
+BASELINES = Path(__file__).parent / "baselines"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="baselines are for Linux font rendering")
+@pytest.mark.parametrize("theme", ["dusk", "light"])
+def test_panels_look_like_the_baselines(open_page: OpenPage, terrain_run: Path, theme: str) -> None:
+    """Set LYREBIRD_UPDATE_BASELINES=1 to rewrite them; a person then reviews the pictures.
+
+    Up to 0.1 % of a panel's pixels may differ by more than 40 of 255, for glyph edges that move
+    between Chromium builds. This finds a lost row or curve, not one wrong digit: the numbers
+    are checked as text above.
+    """
+    with open_page(terrain_run) as shown:
+        shown.page.get_by_label("Theme").select_option(theme)
+        shown.page.evaluate("lyrebird.store.set({ selected: 'basic_loss' })")
+        go(shown, 10.0)
+        shown.wait("document.querySelectorAll('.spark .line, .spark .flat').length > 8")
+        shown.wait("document.querySelector('.series.predicted[data-lane=margin]')")
+        shown.wait("document.querySelector('.profile .ray')")
+        shown.page.wait_for_timeout(500)
+        for panel in ("scenario", "inspector", "profile", "timeline"):
+            data = shown.page.locator(f"[data-region={panel}]").screenshot()
+            file = BASELINES / f"{panel}-{theme}.png"
+            if os.environ.get("LYREBIRD_UPDATE_BASELINES") == "1":
+                file.parent.mkdir(exist_ok=True)
+                file.write_bytes(data)
+            got, want = (
+                np.asarray(Image.open(source).convert("RGB"), dtype=int)
+                for source in (io.BytesIO(data), file)
+            )
+            assert got.shape == want.shape, panel
+            assert np.mean(np.abs(got - want).max(axis=2) > 40) < 0.001, (panel, theme)

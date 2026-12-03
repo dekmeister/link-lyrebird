@@ -52,8 +52,11 @@ def stored(run: Path, name: str, **where: object) -> dict[str, list[Any]]:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return measured_run(tmp_path_factory.mktemp("api ünï") / "scenario folder")
+
+
+def measured_run(folder: Path) -> Path:
     """The free-space example with a dropout (null steps) and measured data on its last link."""
-    folder = tmp_path_factory.mktemp("api ünï") / "scenario folder"
     shutil.copytree(ROOT / "examples" / "free-space", folder)
     log = folder / "logs" / "uav1.csv"
     lines = log.read_text(encoding="utf-8").splitlines(keepends=True)

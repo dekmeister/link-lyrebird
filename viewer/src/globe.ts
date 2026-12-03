@@ -17,6 +17,7 @@ import type { Feature } from "./trace.ts";
 import { tracedParts } from "./trace.ts";
 
 interface TileLayer { max_zoom: number; bounds_deg: [number, number, number, number] }
+type TerrainProvider = CesiumWidget["terrainProvider"];
 export interface TilesInfo { terrain: TileLayer | null; imagery: TileLayer | null }
 interface Track { columns: { time_s: number[]; lat_rad: (number | null)[]; lon_rad: (number | null)[]; height_m: (number | null)[] } | null }
 const PIECE = 100; // points per track polyline, so that "past" is switched by whole pieces
@@ -40,7 +41,7 @@ function lineMaterial(state: MarginState): Material {
 
 export interface Globe { widget: CesiumWidget; layers: Record<string, boolean> }
 
-export async function createGlobe(store: Store, api: Api, host: HTMLElement, tiles: boolean): Promise<Globe> {
+export async function createGlobe(store: Store, api: Api, host: HTMLElement, tiles: boolean, worldTerrain: (() => Promise<TerrainProvider | null>) | null, onlineShown: (on: boolean) => void): Promise<Globe> {
   // Present in CesiumJS, missing from its type file.
   (buildModuleUrl as unknown as { setBaseUrl(url: string): void }).setBaseUrl(new URL("cesium/", document.baseURI).href);
   CreditDisplay.cesiumCredit = new Credit("CesiumJS", true);
@@ -56,6 +57,15 @@ export async function createGlobe(store: Store, api: Api, host: HTMLElement, til
   scene.globe.showWaterEffect = false;
   scene.globe.depthTestAgainstTerrain = false; // a link behind a ridge must still be seen
   scene.globe.baseColor = colour("--globe-building");
+  const shown = { local: false, online: false };
+  let local: TerrainProvider | null = null;
+  let online: TerrainProvider | null = null;
+  const flat = widget.terrainProvider;
+  const chooseTerrain = (): void => {
+    widget.terrainProvider = (shown.online ? online : null) ?? (shown.local ? local : null) ?? flat;
+    onlineShown(shown.online && online !== null);
+    scene.requestRender();
+  };
   const layers: Record<string, { label: string; set: (on: boolean) => void; on: boolean }> = {};
   let home: Rectangle | null = null;
   if (tiles) {
@@ -66,10 +76,9 @@ export async function createGlobe(store: Store, api: Api, host: HTMLElement, til
       layers.imagery = { label: "Imagery", on: true, set: (on) => { one.show = on; } };
     }
     if (info.terrain) {
-      const flat = widget.terrainProvider;
-      const terrain = await CesiumTerrainProvider.fromUrl("tiles/terrain");
-      widget.terrainProvider = terrain;
-      layers.terrain = { label: "Terrain", on: true, set: (on) => { widget.terrainProvider = on ? terrain : flat; } };
+      local = await CesiumTerrainProvider.fromUrl("tiles/terrain");
+      shown.local = true;
+      layers.terrain = { label: "Terrain", on: true, set: (on) => { shown.local = on; chooseTerrain(); } };
       // On top of the imagery, because it says where the surface is not real terrain.
       const marks = imagery("coverage", info.terrain);
       scene.imageryLayers.add(marks);
@@ -78,6 +87,13 @@ export async function createGlobe(store: Store, api: Api, host: HTMLElement, til
     const bounds = (info.terrain ?? info.imagery)?.bounds_deg;
     if (bounds) home = Rectangle.fromDegrees(...bounds);
   }
+
+  if (worldTerrain) {
+    online = await worldTerrain();
+    shown.online = true;
+    layers.online = { label: "Online terrain", on: true, set: (on) => { shown.online = on; chooseTerrain(); } };
+  }
+  chooseTerrain();
 
   // Time: continuous seconds from the epoch, as in the core. No UTC arithmetic here.
   const epoch = JulianDate.fromIso8601(store.manifest.scenario.epoch_utc);

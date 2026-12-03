@@ -556,6 +556,7 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 - Online services affect display only. The core, the analysis DEM and every computed number are identical in both builds.
 - When online terrain or imagery is active, the viewer shows a persistent indicator, because the displayed terrain is then not the terrain the analysis used.
 - The online build's content security policy allows only the listed Cesium hosts. A test asserts that no other host is contacted.
+- The first version of the online build offers online terrain only, not imagery (decision 0025).
 - The build option is `LYREBIRD_ONLINE_SERVICES`, and only the value `on` selects the online bundle; unset, empty or any other value gives the default (decision 0024).
 
 ### Windows executable
