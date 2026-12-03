@@ -47,6 +47,24 @@ design doc holds, except where the owner ruled otherwise.
 12. **Root tiles.** Their NaN horizon occlusion point (decision 0024 item 5) is never
     treated as occluded in `@cesium/core` 0.1.3: both comparisons in
     `EllipsoidalOccluder.js` are false for NaN. The two root tiles are drawn.
+13. **Display data in the run folder (review).** `patterns.parquet`: gains every 2
+    degrees in theta and phi, so the peak of a very narrow beam can fall between two
+    grid directions; the budget uses the pattern itself. `buildings.parquet`: the base
+    is the lowest DEM height at a footprint's exterior vertices. On a DSM, or on a
+    slope, that can differ from the heights the model used, which are in
+    `profiles.parquet`. The results gain `bullington_distance_m` and `bullington_nu`.
+    The latter has no unit, so it is the one results column without a suffix: an
+    exception to design doc 13.1 and to its Stage 6 test (owner, 2026-12-03).
+14. **Envelopes.** They also cover the budget terms, and measured values (ISSUE-014).
+    `primary_excess_db` is `model_excess_db` less the additive models' loss.
+15. **Margin states.** 0 dB and the link's optional `marginal_margin` key, default
+    3.0 dB (handover). The CZML uses them with the handover's on-globe colours and
+    dashes, replacing the provisional 0 and 10 dB bands of decision 0023.
+16. **Boresight (review).** The antenna's +x axis, as design doc 5.1 defines it, for
+    every antenna. For a monopole or dipole that is only a reference direction.
+17. **Flags (review).** One interval per flag per link over consecutive steps, named
+    F1, F2 and so on by start time, then link, then name. The handover numbers them
+    the same way but does not say how ties go.
 
 ## Differences from the handover
 

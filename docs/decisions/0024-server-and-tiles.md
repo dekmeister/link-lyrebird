@@ -47,6 +47,7 @@ question. A globe needs a surface everywhere, and a DEM does not cover everywher
    missing value is null; an infinity is the text `"-inf"` or `"inf"`, because JSON
    has none. A long series comes from the stored envelopes. Measured values
    accompany steps only, because no envelope of them is stored (ISSUE-014).
+   Superseded by decision 0025: their envelopes are now stored.
 8. **Build option (review).** Only `LYREBIRD_ONLINE_SERVICES=on` gives the online
    bundle; `build_exe.py --online` does the same and writes `dist/lyrebird-online/`.
    The bundle is built outside the source tree, so an online build never changes

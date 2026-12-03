@@ -27,8 +27,11 @@ import numpy.typing as npt
 UNIT_SUFFIXES = ("_m", "_s", "_hz", "_rad", "_w", "_dbm", "_dbi", "_db", "_k")
 
 
-DIMENSIONLESS = frozenset({"body_to_ned_qx", "body_to_ned_qy", "body_to_ned_qz", "body_to_ned_qw"})
-"""Float columns with no unit: quaternion components (decision 0023). Every other needs a suffix."""
+DIMENSIONLESS = frozenset(
+    {"body_to_ned_qx", "body_to_ned_qy", "body_to_ned_qz", "body_to_ned_qw", "bullington_nu"}
+)
+"""Float columns with no unit: quaternion components (decision 0023) and the diffraction
+parameter (decision 0025). Every other needs a suffix."""
 
 
 class Kind(Enum):

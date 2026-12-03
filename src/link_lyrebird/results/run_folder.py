@@ -5,7 +5,8 @@ step), ``envelopes.parquet`` (minimum and maximum envelopes of the results, for
 plotting; decision 0022), ``tracks.parquet`` (each moving platform's position
 and attitude per analysis step), ``measured.parquet`` if a link declares
 measured data (both decision 0023), ``profiles.parquet`` if a link's model uses
-terrain (decision 0024) and ``manifest.json``. It is immutable:
+terrain (decision 0024), ``patterns.parquet`` and ``buildings.parquet`` for display
+(decision 0025) and ``manifest.json``. It is immutable:
 writing refuses an existing folder, and the manifest is written last, so a
 folder with a manifest is complete.
 
@@ -28,6 +29,8 @@ from link_lyrebird.results.parquet import read_parquet, write_parquet
 from link_lyrebird.results.profiles import PROFILE_COLUMNS, ProfileSpool
 from link_lyrebird.results.table import ResultsTable
 
+PATTERNS_FILE = "patterns.parquet"
+BUILDINGS_FILE = "buildings.parquet"
 RESULTS_FILE = "results.parquet"
 ENVELOPES_FILE = "envelopes.parquet"
 TRACKS_FILE = "tracks.parquet"
@@ -49,6 +52,8 @@ def write_run(
     tracks: ResultsTable | None = None,
     measured: ResultsTable | None = None,
     profiles: ProfileSpool | None = None,
+    patterns: ResultsTable | None = None,
+    buildings: ResultsTable | None = None,
 ) -> Path:
     """Write a new run folder; returns the manifest path.
 
@@ -63,7 +68,7 @@ def write_run(
         ) from None
     results_path = folder / RESULTS_FILE
     write_parquet(table, results_path, {"lyrebird_run_id": run_id})
-    envelopes = build_envelopes(table)
+    envelopes = build_envelopes(table, measured)
     envelopes_path = folder / ENVELOPES_FILE
     write_parquet(envelopes, envelopes_path, {"lyrebird_run_id": run_id})
     stored = dict(manifest)
@@ -84,6 +89,8 @@ def write_run(
     for key, name, extra in (
         ("tracks", TRACKS_FILE, tracks),
         ("measured", MEASURED_FILE, measured),
+        ("patterns", PATTERNS_FILE, patterns),
+        ("buildings", BUILDINGS_FILE, buildings),
     ):
         if extra is not None:
             write_parquet(extra, folder / name, {"lyrebird_run_id": run_id})
@@ -143,7 +150,7 @@ def _read_table(folder: Path, name: str, record: object, run_id: object) -> Resu
 def verify_run(folder: Path) -> dict[str, object]:
     """The manifest, after checking every data file against its hash there."""
     manifest = _read_manifest(folder)
-    for key in ("results", "envelopes", "tracks", "measured", "profiles"):
+    for key in ("results", "envelopes", "tracks", "measured", "profiles", "patterns", "buildings"):
         record = manifest.get(key)
         if not isinstance(record, dict):
             continue
@@ -194,3 +201,12 @@ def read_measured_steps(folder: Path) -> ResultsTable | None:
     if "measured" not in manifest:
         return None
     return _read_table(folder, MEASURED_FILE, manifest["measured"], manifest.get("run_id"))
+
+
+def read_display_table(folder: Path, key: str) -> ResultsTable | None:
+    """The run's ``patterns`` or ``buildings``, or None if it stores none (or is older)."""
+    name = {"patterns": PATTERNS_FILE, "buildings": BUILDINGS_FILE}[key]
+    manifest = _read_manifest(folder)
+    if key not in manifest:
+        return None
+    return _read_table(folder, name, manifest[key], manifest.get("run_id"))

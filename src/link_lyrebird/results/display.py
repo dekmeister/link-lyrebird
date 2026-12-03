@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from link_lyrebird.results.envelopes import primary_excess_db
 from link_lyrebird.results.exports.data import FloatArray, runs_of
 from link_lyrebird.results.exports.outages import outage_intervals
 
@@ -274,13 +275,13 @@ def budget_rows(
     excess, additive = _number(row, "model_excess_db"), _number(row, "additive_loss_db")
     if not math.isnan(excess):
         # Both are at the step centre and apply to every sample of the step (decision 0011).
-        terrain = 0.0 if math.isnan(additive) else additive
+        primary = float(primary_excess_db(excess, additive))
         add(
             "model_excess",
             "Propagation model, excess over free space",
-            -(excess - terrain) + 0.0,
+            -primary + 0.0,
             "dB",
-            "model_excess_db - additive_loss_db" if terrain else "model_excess_db",
+            "model_excess_db" if math.isnan(additive) else "model_excess_db - additive_loss_db",
             "component",
             "basic_loss",
         )
@@ -345,3 +346,34 @@ def mean_rows(row: Mapping[str, object]) -> list[dict[str, object]]:
             ("margin", "Margin", "margin_mean_db", "dB"),
         )
     ]
+
+
+# --------------------------------------------------------------------------
+# One budget row over time
+# --------------------------------------------------------------------------
+
+
+def term_column(key: str, statistic: str) -> tuple[str, str, float]:
+    """(stem, unit, sign) of the envelope series behind a budget row (``envelopes.TERMS``).
+
+    The shown value is sign x stored value: -1 for a loss, as in :func:`budget_rows`.
+    Raises KeyError for a row that has no series.
+    """
+    end = STATISTICS[statistic]
+    fixed = {
+        "tx_power": ("tx_power", "dbm", 1.0),
+        "tx_feeder_loss": ("tx_feeder_loss", "db", -1.0),
+        "rx_feeder_loss": ("rx_feeder_loss", "db", -1.0),
+        "model_excess": ("primary_excess", "db", -1.0),
+        "additive_loss": ("additive_loss", "db", -1.0),
+        "rx_power": (f"rx_power_{end}", "dbm", 1.0),
+        "snr": (f"snr_{end}", "db", 1.0),
+        "margin": (f"margin_{end}", "db", 1.0),
+    }
+    if key in fixed:
+        return fixed[key]
+    if key in ("tx_gain", "rx_gain"):
+        return f"{key}_at_{end}", "dbi", 1.0
+    if key in ("polarisation_loss", "free_space_loss", "basic_loss", "ground_reflection_loss"):
+        return f"{key}_at_{end}", "db", -1.0
+    raise KeyError(key)

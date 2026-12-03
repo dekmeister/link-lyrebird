@@ -56,17 +56,19 @@ def test_run_folder_schema_units_and_nulls(
     summary = run(example, folder, capsys)
     assert summary["rows"] == 61 and summary["links"] == ["c2_uplink"]
     # The envelopes were added in Stage 10 (decision 0022) and the tracks in Stage 11
-    # (decision 0023), both by the owner's ruling.
+    # (decision 0023), and the patterns in Stage 13 (decision 0025), all by the owner's ruling.
     assert sorted(p.name for p in folder.iterdir()) == [
         "envelopes.parquet",
         "manifest.json",
+        "patterns.parquet",
         "results.parquet",
         "tracks.parquet",
     ]
     arrow = pq.read_table(folder / "results.parquet")
     assert tuple(arrow.schema.names) == RESULT_COLUMNS
     for field in arrow.schema:
-        if str(field.type) == "double":
+        # The diffraction parameter has no unit: the one exception (owner, decision 0025).
+        if str(field.type) == "double" and field.name != "bullington_nu":
             assert field.name.endswith(UNIT_SUFFIXES), field.name
     # The first and last 1 s windows reach before and after the log: null, not zero.
     p = arrow.column("rx_power_min_dbm").to_pylist()

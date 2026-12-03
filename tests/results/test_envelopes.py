@@ -16,7 +16,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from link_lyrebird.results import RunFolderError, read_envelopes, read_run, write_run
-from link_lyrebird.results.envelopes import SERIES, bin_widths, build_envelopes
+from link_lyrebird.results.envelopes import MEASURED, SERIES, bin_widths, build_envelopes
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 
 pytestmark = pytest.mark.req("CONV-11.4-02")
@@ -136,3 +136,45 @@ def test_envelopes_are_stored_hashed_and_optional_in_old_runs(tmp_path: Path) ->
     with pytest.raises(RunFolderError, match="before envelopes"):
         read_envelopes(folder)
     assert read_run(folder)[0].rows == 100
+
+
+@pytest.mark.unit
+def test_envelopes_of_terms_and_measured_values() -> None:
+    """ISSUE-014: measured values have envelopes; the model's own excess is excess - additive."""
+    n = 40
+    table = _table({"a": np.linspace(-90, -80, n), "b": np.linspace(-90, -80, n)})
+    excess = np.tile(np.arange(n, dtype=np.float64), 2)
+    additive = np.where(np.arange(2 * n) < n, 2.0, np.nan)  # link b has no additive model
+    table = ResultsTable(
+        (
+            *table.columns,
+            Column("model_excess_db", Kind.FLOAT64, excess),
+            Column("additive_loss_db", Kind.FLOAT64, additive),
+        )
+    )
+    step = np.asarray(table.column("step").values[n:], dtype=np.int64)
+    level = np.full(n, np.nan)
+    level[[17, 20]] = (-70.0, -50.0)  # both in the second bin of 16 rows
+    empty = np.full(n, np.nan)
+    measured = ResultsTable(
+        (
+            Column("link_id", Kind.STRING, np.full(n, "b", dtype=object)),
+            Column("step", Kind.INT64, step),
+            *(
+                Column("_".join(s), Kind.FLOAT64, level if "rx_power" in s[0] else empty)
+                for s in MEASURED
+            ),
+        )
+    )
+    out = build_envelopes(table, measured)
+    keys = list(zip(out.column("link_id").values, out.column("level").values, strict=True))
+    a, b = keys.index(("a", 0)), keys.index(("b", 0))
+
+    def at(name: str, first: int) -> list[float]:
+        return list(out.column(name).values[first : first + 3])
+
+    assert at("primary_excess_low_db", a) == [-2.0, 14.0, 30.0]
+    assert at("primary_excess_high_db", b) == [15.0, 31.0, 39.0]
+    low, high = (at(f"measured_rx_power_mean_{end}_dbm", b) for end in ("low", "high"))
+    assert (low[1], high[1]) == (-70.0, -50.0)
+    assert np.isnan([low[0], low[2], *at("measured_rx_power_mean_low_dbm", a)]).all()

@@ -9,11 +9,23 @@ the text ``"-inf"``.
 - ``series?link=&from_s=&to_s=&max_points=``: the plotted series of a link over a
   time range. If the range holds at most ``max_points`` steps, every step;
   otherwise the finest stored envelope level that fits, whose bins may reach past
-  the range. ``level`` says which (null for steps). Measured values
-  accompany steps only: no envelope of them is stored, and the server makes none.
+  the range. ``level`` says which (null for steps). Measured values come the same
+  way; a run written before their envelopes were stored has them for steps only.
 - ``budget?link=&time=``: every stored column of the step nearest ``time``.
 - ``profile?link=&time=``: the stored path profile of that step.
 - ``czml``: the CZML export.
+
+For the viewer, made by the core from the run folder (``results.display``; decision 0025):
+
+- ``display?link=&time=&statistic=``: the signed budget rows of a step, its margin
+  state and its flag intervals. ``statistic`` is ``worst`` (default) or ``best``.
+- ``term?link=&key=&statistic=&from_s=&to_s=&max_points=``: one budget row over
+  time, signed, as the lowest and highest value of each step or envelope bin.
+- ``flags``: every flag interval of the run.
+- ``summary?link=``: margin states, outages and totals, from the worst margin.
+- ``platforms?time=``: each platform's stored position and attitude at a step.
+- ``patterns?antenna=`` and ``buildings``: the stored display tables. ``columns`` is
+  null, with the reason, where the run has none.
 
 ``time`` is ``12.5 s`` from the epoch or a UTC instant ending in Z. A response
 to a time names the step used and its time. ``link`` may be left out if the run
@@ -28,6 +40,7 @@ import math
 import threading
 from collections import OrderedDict
 from collections.abc import Iterable
+from dataclasses import asdict
 from functools import cached_property
 from http import HTTPStatus
 from pathlib import Path
@@ -36,7 +49,18 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from link_lyrebird.results.envelopes import SERIES
+from link_lyrebird.results.display import (
+    STATISTICS,
+    FlagInterval,
+    budget_rows,
+    flag_intervals,
+    link_summary,
+    margin_state,
+    marginal_limit_db,
+    mean_rows,
+    term_column,
+)
+from link_lyrebird.results.envelopes import SERIES, TERMS, primary_excess_db
 from link_lyrebird.results.exports.budget import nearest_step, requested_time_s
 from link_lyrebird.results.exports.czml import czml_text
 from link_lyrebird.results.exports.data import ExportError, RunData, load_run_data
@@ -48,6 +72,7 @@ from link_lyrebird.results.run_folder import (
     PROFILES_FILE,
     RESULTS_FILE,
     RunFolderError,
+    read_display_table,
     read_envelopes,
     verify_run,
 )
@@ -59,6 +84,9 @@ CACHE_BYTES = 256 * 1024 * 1024
 """Most memory the decoded row groups may take (at least one is kept)."""
 DEFAULT_MAX_POINTS = 2000
 MAX_POINTS = 20_000
+
+
+NOT_STORED = "not stored in this run"
 
 
 class RequestError(ValueError):
@@ -76,8 +104,21 @@ def _list(values: Iterable[object]) -> list[object]:
     return [json_value(v) for v in values]
 
 
+def _floats(values: Iterable[object]) -> npt.NDArray[np.float64]:
+    """Values of a JSON list as floats: null is NaN and ``"-inf"`` is minus infinity."""
+    return np.array([math.nan if v is None else float(v) for v in values], dtype=np.float64)  # type: ignore[arg-type]
+
+
+def _clean(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: _clean(v) for key, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_clean(v) for v in value]
+    return json_value(value)
+
+
 def _reply(value: object) -> Response:
-    text = json.dumps(value, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(_clean(value), allow_nan=False, ensure_ascii=False, separators=(",", ":"))
     return Response((text + "\n").encode())
 
 
@@ -169,6 +210,13 @@ class RunApi:
                 "series": self._series,
                 "budget": self._budget,
                 "profile": self._profile,
+                "display": self._display,
+                "term": self._term,
+                "flags": self._flags,
+                "summary": self._summary,
+                "platforms": self._platforms,
+                "patterns": self._patterns,
+                "buildings": self._buildings,
             }.get(path)
             if handler is None:
                 return error(HTTPStatus.NOT_FOUND, f"no such resource: /api/{path}")
@@ -222,8 +270,8 @@ class RunApi:
         why = None if columns else "no profile is stored for this link at this step"
         return {**about, "link_id": link_id, "columns": columns, "why_missing": why}
 
-    def _series(self, query: dict[str, str]) -> object:
-        link_id, offset = self._link(query)
+    def _range(self, query: dict[str, str]) -> tuple[float, float, int, int, int]:
+        """(from_s, to_s, max_points, first step, last step + 1) of a request."""
         try:
             low_s = float(query.get("from_s", self.time_s[0]))
             high_s = float(query.get("to_s", self.time_s[-1]))
@@ -236,6 +284,11 @@ class RunApi:
             raise RequestError(f"from_s ({low_s}) must not be after to_s ({high_s})")
         first = int(np.searchsorted(self.time_s, low_s, side="left"))
         last = int(np.searchsorted(self.time_s, high_s, side="right"))
+        return low_s, high_s, most, first, last
+
+    def _series(self, query: dict[str, str]) -> object:
+        link_id, offset = self._link(query)
+        low_s, high_s, most, first, last = self._range(query)
         reply: dict[str, object] = {
             "run_id": self.run.run_id,
             "link_id": link_id,
@@ -252,7 +305,180 @@ class RunApi:
             reply["measured"] = self._measured(link_id, first, last)
             return reply
         level, columns = self._envelope(link_id, low_s, high_s, most)
+        measured = {
+            name: columns.pop(name) for name in list(columns) if name.startswith("measured_")
+        }
+        for stem, unit in TERMS:
+            columns.pop(f"{stem}_low_{unit}", None)
+            columns.pop(f"{stem}_high_{unit}", None)
+        linked = self.run.link(link_id).get("measured") is not None
+        if measured and linked:
+            reply["measured"] = measured
         return {**reply, "level": level, "columns": columns}
+
+    def _statistic(self, query: dict[str, str]) -> str:
+        statistic = query.get("statistic", "worst")
+        if statistic not in STATISTICS:
+            raise RequestError(f"statistic must be {' or '.join(STATISTICS)}, got {statistic!r}")
+        return statistic
+
+    def _display(self, query: dict[str, str]) -> object:
+        link_id, first = self._link(query)
+        statistic = self._statistic(query)
+        about, i = self._step(query)
+        row = {k: v[0] for k, v in self.results.read(first + i, first + i + 1).items()}
+        link = self.run.link(link_id)
+        limit = marginal_limit_db(link)
+        worst = row["margin_min_db"]
+        time_s = float(self.time_s[i])
+        return {
+            **about,
+            "link_id": link_id,
+            "statistic": statistic,
+            "sample_time_s": row[f"time_at_{STATISTICS[statistic]}_s"],
+            "window_s": self.run.analysis_step_s,
+            "samples": row["samples"],
+            "rows": [asdict(r) for r in budget_rows(row, link, statistic)],
+            "mean": mean_rows(row),
+            "state": margin_state(math.nan if worst is None else float(worst), limit),
+            "marginal_margin_db": limit,
+            "flags": [
+                asdict(f)
+                for f in self._flag_intervals
+                if f.link_id == link_id and f.start_s <= time_s < f.end_s
+            ],
+        }
+
+    def _term(self, query: dict[str, str]) -> object:
+        link_id, offset = self._link(query)
+        statistic, key = self._statistic(query), query.get("key", "")
+        try:
+            stem, unit, sign = term_column(key, statistic)
+        except KeyError:
+            raise RequestError(f"no budget row {key!r} has a series") from None
+        low_s, high_s, most, first, last = self._range(query)
+        reply: dict[str, object] = {
+            "run_id": self.run.run_id,
+            "link_id": link_id,
+            "key": key,
+            "statistic": statistic,
+            "unit": {"dbm": "dBm", "dbi": "dBi", "db": "dB"}[unit],
+            "level": None,
+            "why_missing": None,
+        }
+        if last - first <= most:
+            names = ["time_s"]
+            names += (
+                ["model_excess_db", "additive_loss_db"]
+                if stem == "primary_excess"
+                else [f"{stem}_{unit}"]
+            )
+            rows = self.results.read(offset + first, offset + last, names) if last > first else {}
+            stored = [_floats(rows.get(name, [])) for name in names]
+            values = primary_excess_db(*stored[1:]) if len(stored) == 3 else stored[1]
+            shown = (sign * values + 0.0).tolist()
+            times = stored[0].tolist()
+            columns = {"time_first_s": times, "time_last_s": times, "low": shown, "high": shown}
+            return {**reply, "columns": {**columns, "missing_steps": np.isnan(values).astype(int)
+                                         .tolist()}}  # fmt: skip
+        level, found = self._envelope(link_id, low_s, high_s, most)
+        if f"{stem}_low_{unit}" not in found:
+            return {**reply, "columns": None, "why_missing": NOT_STORED}
+        ends = [
+            (sign * _floats(found[f"{stem}_{end}_{unit}"]) + 0.0).tolist()
+            for end in ("low", "high")
+        ]
+        if sign < 0:
+            ends.reverse()  # the largest loss is the lowest contribution
+        return {
+            **reply,
+            "level": level,
+            "columns": {
+                "time_first_s": found["time_first_s"],
+                "time_last_s": found["time_last_s"],
+                "low": ends[0],
+                "high": ends[1],
+                "missing_steps": found["missing_steps"],
+            },
+        }
+
+    @cached_property
+    def _flag_intervals(self) -> list[FlagInterval]:
+        links = []
+        for n, link in enumerate(self.run.links):
+            first = n * self.steps
+            rows = self.results.read(first, first + self.steps, ["step", "flags"])
+            shared: dict[tuple[str, ...], tuple[str, ...]] = {}
+            flags = tuple(shared.setdefault(tuple(f), tuple(f)) for f in rows["flags"])
+            links.append((str(link["id"]), np.array(rows["step"], dtype=np.int64), flags))
+        return flag_intervals(links, self.run.analysis_step_s, self.run.manifest["flags"])
+
+    def _flags(self, query: dict[str, str]) -> object:
+        return {"run_id": self.run.run_id, "flags": [asdict(f) for f in self._flag_intervals]}
+
+    def _summary(self, query: dict[str, str]) -> object:
+        link_id, first = self._link(query)
+        rows = self.results.read(first, first + self.steps, ["step", "margin_min_db"])
+        summary = link_summary(
+            np.array(rows["step"], dtype=np.int64),
+            _floats(rows["margin_min_db"]),
+            self.run.analysis_step_s,
+            marginal_limit_db(self.run.link(link_id)),
+        )
+        return {"run_id": self.run.run_id, "link_id": link_id, "statistic": "worst", **summary}
+
+    def _platforms(self, query: dict[str, str]) -> object:
+        about, _ = self._step(query)
+        found: dict[str, object] = {}
+        for name, record in self.run.platforms.items():
+            found[name] = {"kind": record["kind"], **(record.get("position") or {})}
+        if "tracks" in self.run.manifest:
+            tracks = self.run.tracks
+            at = np.flatnonzero(np.asarray(tracks.column("step").values) == about["step"])
+            for i in at.tolist():
+                row = {c.name: c.values[i] for c in tracks.columns}
+                found[str(row["platform_id"])] = {
+                    "kind": "log",
+                    **{
+                        k: v.item() if isinstance(v, np.generic) else v
+                        for k, v in row.items()
+                        if k not in ("platform_id", "step", "time_s")
+                    },
+                }
+        return {**about, "platforms": found, "height_reference": "WGS 84 ellipsoid"}
+
+    def _stored(self, key: str, where: tuple[str, str] | None = None) -> object:
+        table = read_display_table(self.folder, key)
+        if table is None:
+            why = "this run has no buildings, or was written before they were stored"
+            return {
+                "run_id": self.run.run_id,
+                "columns": None,
+                "why_missing": why if key == "buildings" else NOT_STORED,
+            }
+        keep = np.arange(table.rows)
+        if where is not None:
+            name, value = where
+            keep = np.flatnonzero(np.asarray(table.column(name).values, dtype=object) == value)
+            if keep.size == 0:
+                raise RequestError(f"no {name} {value!r} in {key}")
+        return {
+            "run_id": self.run.run_id,
+            "columns": {
+                c.name: np.asarray(c.values)[keep].tolist()
+                for c in table.columns
+                if where is None or c.name != where[0]
+            },
+            "why_missing": None,
+        }
+
+    def _patterns(self, query: dict[str, str]) -> object:
+        if "antenna" not in query:
+            raise RequestError("antenna is required, for example antenna=uav1/ant")
+        return self._stored("patterns", ("antenna", query["antenna"]))
+
+    def _buildings(self, query: dict[str, str]) -> object:
+        return self._stored("buildings")
 
     def _measured(self, link_id: str, first: int, last: int) -> object:
         with_measured = [str(k["id"]) for k in self.run.links if k.get("measured") is not None]

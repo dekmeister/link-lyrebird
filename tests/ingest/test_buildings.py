@@ -18,6 +18,7 @@ from synthetic.terrain import Building, polygon_wkb, write_buildings_gpkg
 
 from link_lyrebird.ingest.buildings import open_buildings, parse_polygons, points_in_rings
 from link_lyrebird.ingest.dem import TerrainError
+from link_lyrebird.ingest.source_crs import source_crs, to_internal
 
 # A footprint 0.001 deg wide (east-west) across the line lat = -30.
 FOOT = Building(140.0045, 140.0055, -30.01, -29.99, 20.0)
@@ -163,3 +164,26 @@ def test_geojson_footprints_read_the_same_as_geopackage(tmp_path: Path) -> None:
     b = open_buildings(path, "height_m", "above_ground", None, "add", {})
     height, mask = b.merge(LAT, LON, np.full(11, 50.0))
     assert mask.tolist() == [i == 5 for i in range(11)] and height[5] == 70.0
+
+
+@pytest.mark.unit
+def test_rings_for_display_come_back_to_wgs84(tmp_path: Path) -> None:
+    """The file's own corners, through a projected CRS and back (decision 0025)."""
+    path = _gpkg(tmp_path, [FOOT])
+    (ring,) = open_buildings(path, "height_m", "above_ground", None, "add", {}).rings()
+    assert (ring.building, ring.polygon, ring.ring, ring.above_ground_m) == (0, 0, 0, 20.0)
+    assert np.isnan(ring.absolute_top_m)
+    # EPSG:4326 is the internal frame, so only degree-radian rounding is left.
+    assert np.degrees(ring.lon_rad) == pytest.approx([p[0] for p in FOOT.ring()], abs=1e-12)
+    assert np.degrees(ring.lat_rad) == pytest.approx([p[1] for p in FOOT.ring()], abs=1e-12)
+    mga = source_crs("EPSG:7854")
+    x, y = mga.xy(ring.lat_rad, ring.lon_rad)
+    lat, lon = to_internal(mga, x, y)
+    # PROJ's transverse Mercator inverse is good to well under 1e-11 rad (0.06 mm).
+    assert lat == pytest.approx(ring.lat_rad, abs=1e-11)
+    assert lon == pytest.approx(ring.lon_rad, abs=1e-11)
+    assert abs(float(x[0])) > 1000.0  # it was projected
+    (absolute,) = open_buildings(
+        path, "height_m", "absolute", "WGS84_ellipsoid", "replace", {}
+    ).rings()
+    assert absolute.absolute_top_m == 20.0 and np.isnan(absolute.above_ground_m)

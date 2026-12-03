@@ -555,6 +555,7 @@ class P526Obstacles:
             "fitted_surface_tx_m": hst,
             "fitted_surface_rx_m": hsr,
             "bullington_nu": bull.nu,
+            "bullington_distance_m": bull.distance_m,
             "clearance_fraction": clear.worst_fraction,
             "clearance_m": clear.worst_clearance_m,
             "fresnel_radius_m": clear.worst_fresnel_radius_m,

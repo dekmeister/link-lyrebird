@@ -54,6 +54,7 @@ SNR_LINK = {"margin_mode": "snr", "required_snr_db": 12.0, "sensitivity_dbm": No
 
 @pytest.mark.unit
 @pytest.mark.req("CONV-12.4-03")
+@pytest.mark.req("CONV-12.3-05")
 @pytest.mark.parametrize(
     ("statistic", "signed", "levels", "power"),
     [
@@ -147,6 +148,7 @@ def test_mean_has_three_rows() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.req("CONV-12.3-04")
 def test_margin_states_at_their_bounds() -> None:
     below = math.nextafter(0.0, -1.0)
     cases = {below: "failed", 0.0: "marginal", 2.9999: "marginal", 3.0: "good", -math.inf: "failed"}

@@ -183,6 +183,8 @@ def _run(scenario_path: Path, out: Path | None, jobs: int | None) -> int:
             tracks=output.tracks,
             measured=output.measured,
             profiles=output.profiles,
+            patterns=output.patterns,
+            buildings=output.buildings,
         )
     except ScenarioError as exc:
         print(f"invalid scenario ({type(exc).__name__}):", file=sys.stderr)

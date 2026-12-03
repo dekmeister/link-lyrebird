@@ -25,13 +25,14 @@ from link_lyrebird.results.exports.data import (
     ints,
     number,
 )
-from link_lyrebird.results.table import Kind
+from link_lyrebird.results.table import DIMENSIONLESS, Kind
 from link_lyrebird.timeline.leapseconds import LeapSecondError
 from link_lyrebird.timeline.timebase import TimeBase, TimestampError, parse_iso
 from link_lyrebird.units import Dimension, UnitError, parse_quantity
 
 _STATISTIC = re.compile(r"^(?P<stem>.+?)_(?:at_)?(?P<stat>min|mean|max)_(?P<unit>[a-z]+)$")
 _UNIT_TEXT = {
+    "": "",
     "dbm": "dBm",
     "dbi": "dBi",
     "db": "dB",
@@ -105,6 +106,8 @@ def budget_at(run: RunData, link_id: str | None, at: str) -> Budget:
         stem, suffix = (
             (match["stem"], match["unit"]) if match else tuple(column.name.rsplit("_", 1))
         )
+        if column.name in DIMENSIONLESS:
+            stem, suffix = column.name, ""
         if suffix == "rad":
             value = math.degrees(value)
         term = terms.setdefault(stem, Term(stem, _UNIT_TEXT[suffix]))
