@@ -962,3 +962,107 @@ id = "CONV-13.1-10"
 section = "13.1"
 stage = 12
 text = "If a link's model uses terrain, the run folder also holds `profiles.parquet`: the full profile the model was given at each step, with the Earth's bulge, the direct ray and the first Fresnel radius at every point, and nulls where the DEM has no height (decision 0024)."
+
+# Stage 13: viewer
+
+[[requirement]]
+id = "CONV-12.1-02"
+section = "12.1"
+stage = 13
+text = "CesiumJS and all other front-end assets are vendored in the repository build. Nothing is loaded from a CDN."
+
+[[requirement]]
+id = "CONV-12.1-03"
+section = "12.1"
+stage = 13
+text = "In the default build, Cesium's online services (Cesium ion terrain, default imagery, geocoder) are compiled out, not just switched off. A test asserts that the page makes no request to any other host."
+
+[[requirement]]
+id = "CONV-12.2-02"
+section = "12.2"
+stage = 13
+text = "The viewer shows results; it does not measure them."
+
+[[requirement]]
+id = "CONV-12.2-03"
+section = "12.2"
+stage = 13
+text = "Cesium heights are WGS 84 ellipsoidal, which matches the internal convention, so no datum shift happens in the browser."
+
+[[requirement]]
+id = "CONV-12.3-02"
+section = "12.3"
+stage = 13
+text = "Cesium's clock and timeline provide play, pause, speed control and scrubbing in both directions."
+
+[[requirement]]
+id = "CONV-12.3-03"
+section = "12.3"
+stage = 13
+text = "Displayed numbers come from the stored run at the nearest analysis step and are never interpolated by the viewer."
+
+[[requirement]]
+id = "CONV-12.4-01"
+section = "12.4"
+stage = 13
+text = "Globe | Platforms, antenna boresights, link lines, buildings, terrain and imagery"
+
+[[requirement]]
+id = "CONV-12.4-02"
+section = "12.4"
+stage = 13
+text = "Timeline plot | Margin or received power per link against time, synced to the clock, with measured values overlaid when available"
+
+[[requirement]]
+id = "CONV-12.4-03"
+section = "12.4"
+stage = 13
+text = "Link budget | Every term of the selected link at the current time, with model flags"
+
+[[requirement]]
+id = "CONV-12.4-04"
+section = "12.4"
+stage = 13
+text = "Path profile | Terrain and buildings along the path, the ray and the first Fresnel zone"
+
+[[requirement]]
+id = "CONV-12.4-05"
+section = "12.4"
+stage = 13
+text = "Antenna view | The pattern on the platform and the current look direction"
+
+[[requirement]]
+id = "CONV-12.6-03"
+section = "12.6"
+stage = 13
+text = "In the online build the services stay off until the user supplies their own Cesium ion token in local settings. No token is ever shipped."
+
+[[requirement]]
+id = "CONV-12.6-04"
+section = "12.6"
+stage = 13
+text = "Online services affect display only. The core, the analysis DEM and every computed number are identical in both builds."
+
+[[requirement]]
+id = "CONV-12.6-05"
+section = "12.6"
+stage = 13
+text = "When online terrain or imagery is active, the viewer shows a persistent indicator"
+
+[[requirement]]
+id = "CONV-12.6-06"
+section = "12.6"
+stage = 13
+text = "The online build's content security policy allows only the listed Cesium hosts. A test asserts that no other host is contacted."
+
+[[requirement]]
+id = "CONV-12.7-04"
+section = "12.7"
+stage = 13
+text = "The viewer opens in an embedded window using the system WebView2 runtime, with an option to use the default browser instead."
+
+[[requirement]]
+id = "CONV-12.7-07"
+section = "12.7"
+stage = 13
+text = "With no arguments it starts the local server and opens the viewer."

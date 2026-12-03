@@ -32,3 +32,21 @@ licence = "MIT-CMU"
 category = "permissive"
 allowed_groups = ["core"]
 reason = "Required by matplotlib. LICENSE in the 13.0.0 wheel: permission to use, copy, modify and distribute if the notices are kept and the authors' names are not used in advertising. The same file lists the bundled libraries: FreeType is taken under the FreeType License, not GPL-2.0 (credit it in the documentation), and liblzma is public domain (the GPL and LGPL parts of XZ Utils are its tools, scripts and build files). Override approved by the project owner, 2026-12-03; the whole LICENSE file goes in the Stage 14 notices. See docs/decisions/0023-exports-and-measured-data.md."
+
+[package."@ibm/plex-sans"]
+licence = "OFL-1.1"
+category = "weak_copyleft"
+allowed_groups = ["viewer"]
+reason = "IBM Plex Sans font files, shipped unmodified under their own name. LICENSE.txt in the 2.0.0 package is the SIL Open Font License 1.1 with Reserved Font Name Plex: fonts may be bundled with software if the licence text goes with them. In the Stage 13 plan the owner approved on 2026-12-03. The package's install script is telemetry and never runs (viewer/.npmrc). See docs/decisions/0025-viewer.md."
+
+[package."@ibm/plex-mono"]
+licence = "OFL-1.1"
+category = "weak_copyleft"
+allowed_groups = ["viewer"]
+reason = "IBM Plex Mono font files; as for @ibm/plex-sans (LICENSE.txt in the 2.5.0 package). See docs/decisions/0025-viewer.md."
+
+[package.axe-core]
+licence = "MPL-2.0"
+category = "weak_copyleft"
+allowed_groups = ["viewer-build"]
+reason = "Accessibility checks in the browser tests only; never in a bundle. LICENSE in the 4.14.1 package is MPL-2.0. In the Stage 13 plan the owner approved on 2026-12-03. See docs/decisions/0025-viewer.md."

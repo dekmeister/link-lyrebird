@@ -1,0 +1,67 @@
+# 0025: Viewer (Stage 13)
+
+- Status: in progress. Items marked "owner" were ruled on by the owner on
+  2026-12-03, in the rulings before the Stage 13 plan or in its approval. Items
+  marked **review** are choices made during the work that the owner has not ruled on.
+- Date: 2026-12-03
+- Stage: 13, branch `stage-13`
+- Related: decisions 0002, 0004, 0011, 0023 and 0024; design doc 12; the owner's
+  UI handover in `docs/ui/` (Direction C, "Traceable console")
+
+## Context
+
+PLAN.md made Stage 13 depend on a visual direction. The owner supplied one as a
+handover package, written without the design doc. Where they disagree, the
+design doc holds, except where the owner ruled otherwise.
+
+## Decision
+
+1. **Scope (owner).** All of U0 to U8 in `docs/ui/UI-PLAN.md`, on one branch.
+2. **Signs (owner).** The budget table shows losses as negative contributions.
+   This is an exception, for display only, to "losses are positive dB". The core
+   makes the signed rows; the stored columns and the exports keep positive losses.
+3. **Power in dBm (owner)**, as in decision 0004, not the handover's dBW.
+4. **Statistic (owner).** The worst sample by default, with a Worst / Best switch.
+   The mean appears only for received power, SNR and margin, because the terms of a
+   mean do not add up.
+5. **Run data (owner).** The core stores pattern gains and building footprints for
+   display, and puts boresights in the CZML.
+6. **Window (owner).** pywebview on Windows, with `--browser`. Its dependency
+   `clr_loader` declares no licence in its metadata; the LICENSE file in the 0.3.1
+   wheel is MIT.
+7. **No arguments (owner).** A start page that lists the runs in `./runs`.
+8. **Front end (owner, in the plan).** TypeScript without a framework, esbuild, and
+   `@cesium/engine` without `@cesium/widgets`. `viewer/package-lock.json` pins every
+   package by hash. `npm ci` is a separate step; the build downloads nothing.
+9. **No install scripts.** `viewer/.npmrc` sets `ignore-scripts`. The install script
+   of `@ibm/plex-sans` and `@ibm/plex-mono` is `ibmtelemetry`, which hard rule 9
+   forbids. It has never been run for this project.
+10. **Compiling the services out.** `viewer/bundle.mjs` replaces the CesiumJS modules
+    that serve an online service with stubs, and patches the few other strings that
+    hold addresses. A patch that no longer matches fails the build. CesiumJS ships a
+    default ion access token; it is removed from **both** bundles, and
+    `tools/build_viewer.py` refuses a bundle that holds one.
+11. **Policy.** CesiumJS 26.7.0 (engine) draws our tiles under the Stage 12 policy
+    unchanged: no `unsafe-eval`, WebAssembly or `blob:`. Decoders for 3D model
+    formats the viewer never loads start WebAssembly on import, so they are stubs.
+12. **Root tiles.** Their NaN horizon occlusion point (decision 0024 item 5) is never
+    treated as occluded in `@cesium/core` 0.1.3: both comparisons in
+    `EllipsoidalOccluder.js` are false for NaN. The two root tiles are drawn.
+
+## Differences from the handover
+
+| Handover | Here | Why |
+| --- | --- | --- |
+| Heights in m AMSL | Ellipsoidal WGS 84, datum stated | Design doc 12.2 |
+| Envelope per pixel column, made on request | The stored envelopes | Design doc 11.4 |
+| UI may compute the Fresnel radius | Stored radius only | Rule 1 |
+| A step is one log sample | A step is one analysis step | Nothing finer is stored |
+| Gaps may be dashed as interpolated | Gaps are broken lines | Rule 7 |
+| Computing and Stale states, Recompute | Left out | The viewer never computes |
+| Measure tool | Left out | Design doc 12.2 |
+| "Coverage" layer | "No terrain data" | Coverage maps are deferred |
+| Labelled diffraction edges | One Bullington point | P.526 section 4.5 has no edge list |
+| 14 fixed budget rows | The rows the models produce | |
+| Displayed terms sum within 0.05 dB | 0.05 dB x (rows + 1); unrounded, 1e-9 dB | Each row is rounded to 0.1 dB |
+| No antenna view | A second inspector tab | Design doc 12.4 |
+| Performance checks in CI | Optional `bench` tests | Owner, 2026-12-03 |

@@ -1,0 +1,91 @@
+/* Direction C tokens. Generated from tokens.json. Default theme: dusk. */
+:root, [data-theme="dusk"] {
+  --surface-ground: #1f242a;
+  --surface-panel: #262c33;
+  --surface-panel-raised: #2c333b;
+  --surface-header: #232930;
+  --surface-control: #2f363f;
+  --surface-selection: #33404e;
+  --surface-selection-border: #6d8299;
+  --line-rule: #3a434d;
+  --line-rule-subtle: #323a43;
+  --line-decorative: #5f6a76;
+  --text-primary: #dfe4e9;
+  --text-secondary: #a5afba;
+  --state-good: #62aef7;
+  --state-marginal: #f0c25a;
+  --state-failed: #e8608f;
+  --semantic-flag: #c2b3f7;
+  --semantic-measured: #86d4c5;
+  --semantic-cursor: #ffffff;
+  --semantic-trace: #ffffff;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --surface-ground: #eceef1;
+  --surface-panel: #fafbfc;
+  --surface-panel-raised: #f1f3f5;
+  --surface-header: #f4f6f8;
+  --surface-control: #ffffff;
+  --surface-selection: #e1e8f1;
+  --surface-selection-border: #8aa3bf;
+  --line-rule: #d3d8de;
+  --line-rule-subtle: #e3e7eb;
+  --line-decorative: #a0a9b2;
+  --text-primary: #171b20;
+  --text-secondary: #525c67;
+  --state-good: #1f5fbf;
+  --state-marginal: #a66300;
+  --state-failed: #9c1a4e;
+  --semantic-flag: #5b43b8;
+  --semantic-measured: #0f7365;
+  --semantic-cursor: #000000;
+  --semantic-trace: #000000;
+  color-scheme: light;
+}
+
+:root {
+  --globe-good: #5aa6f5;
+  --globe-marginal: #f2c14e;
+  --globe-failed: #e2508a;
+  --globe-flag: #c2b3f7;
+  --globe-casing: #0b0e11;
+  --globe-label: #e9edf1;
+  --globe-track-future: #9aa5af;
+  --globe-building: #6b7782;
+  --globe-building-top: #8a96a1;
+  --font-ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, Menlo, monospace;
+  --size-row: 27px;
+  --size-row-sub: 23px;
+  --size-panel-header: 32px;
+  --size-toolbar: 44px;
+  --size-status-bar: 24px;
+  --size-rail: 44px;
+  --size-splitter: 5px;
+  --size-icon: 14px;
+  --size-control: 32px;
+  --size-touch-min: 28px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --radius-control: 4px;
+  --radius-panel: 0px;
+  --radius-badge: 3px;
+}
+
+/* Every numeric cell, axis label and readout */
+.num { font-variant-numeric: tabular-nums lining-nums; text-align: right; }
+.id { font-family: var(--font-mono); }
+
+/* Fonts: copy the OFL woff2 files into ./fonts. No network fetches. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-style: normal; font-display: block; src: url('./fonts/IBMPlexSans-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; font-style: normal; font-display: block; src: url('./fonts/IBMPlexSans-Medium.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; font-style: normal; font-display: block; src: url('./fonts/IBMPlexSans-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; font-style: normal; font-display: block; src: url('./fonts/IBMPlexMono-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-style: normal; font-display: block; src: url('./fonts/IBMPlexMono-Medium.woff2') format('woff2'); }

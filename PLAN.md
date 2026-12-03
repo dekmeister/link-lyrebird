@@ -26,7 +26,7 @@ Update this table at the end of every stage. One stage is in progress at a time.
 | 10 | Scale and performance | Merged; CI passed on Windows and Linux (2026-12-03, run 47094202220), including the benchmarks and the frozen parallel run. Local Linux gate passes with reference data, including the frozen parallel run and the 4-hour benchmarks; verification matrix 131/131. Choices in [0022](docs/decisions/0022-scale-and-performance.md) (items 3 to 8 open to owner review), measurements in [performance.md](docs/performance.md) |
 | 11 | Exports and measured-data comparison | Merged; CI passed on Windows and Linux (2026-12-03, run 47099809361), including the frozen export test. Local Linux gate passes with reference data, including the frozen export test; verification matrix 145/145. Choices in [0023](docs/decisions/0023-exports-and-measured-data.md) (items 5 to 12 open to owner review). ISSUE-012 stays open: there is no measured air-ground data yet |
 | 12 | Local server and tile pipeline | Merged; CI has not yet run. Local Linux gate passes with reference data, including the executable server and tile tests; verification matrix 154/154. Choices in [0024](docs/decisions/0024-server-and-tiles.md) (items 4 to 9 open to owner review; the hosts that serve Cesium ion assets are still to be confirmed) |
-| 13 | Viewer | Not started |
+| 13 | Viewer | In progress on `stage-13`. Choices in [0025](docs/decisions/0025-viewer.md); sub-steps U0 to U8 in [UI-PLAN.md](docs/ui/UI-PLAN.md), as changed by 0025 |
 | 14 | Packaging, documentation and release | Not started |
 
 ## How the stages were chosen
@@ -570,7 +570,8 @@ recorded signal levels.
 
 **Goal.** Replay of a run on a 3D globe, with panels, showing only stored values.
 
-Depends on the chosen visual direction from the design exploration.
+The visual direction is the owner's handover in `docs/ui/` (Direction C). Its steps U0
+to U8 are sub-steps of this stage, as changed by decision 0025.
 
 **Build**
 - CesiumJS vendored, local terrain and imagery. Online services compiled out
@@ -665,7 +666,7 @@ Depends on the chosen visual direction from the design exploration.
 | ~~P.528 binding approach~~ Resolved: NTIA v5.1 vendored with one correction, built and called through ctypes ([0014](docs/decisions/0014-propagation-plugins-and-p528.md)) | Stage 7 |
 | ~~Confirm the composite airborne-over-terrain method~~ Resolved: option A, P.528 plus the P.526 section 4.5 terrain excess ([0017](docs/decisions/0017-terrain-composite-and-gdal.md)); P.528 gets heights above the profile's fitted surface and no excess is added in troposcatter ([0019](docs/decisions/0019-stage-8-terrain-choices.md)), open to review (ISSUE-012) | Stage 8 |
 | ~~Terrain tile format and tool~~ Resolved: quantized-mesh-1.0 written by the tool itself ([0024](docs/decisions/0024-server-and-tiles.md)) | Stage 12 |
-| Visual direction | Stage 13 |
+| ~~Visual direction~~ Resolved: Direction C, `docs/ui/` ([0025](docs/decisions/0025-viewer.md)) | Stage 13 |
 | ~~Freezing tool for the Windows executable~~ Resolved: PyInstaller ([0001](docs/decisions/0001-freezing-tool.md)) | Stage 0 |
 | WebView2 present on target machines, or browser fallback only | Stage 13 |
 | Windows versions, GPU constraints | Stages 13 and 14 |

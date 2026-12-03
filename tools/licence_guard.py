@@ -32,6 +32,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import tomllib
@@ -424,6 +425,35 @@ def check(
     return Report(tuple(entries), tuple(sorted(missing)))
 
 
+def npm_entries(
+    lock: Path, overrides: dict[NormalizedName, Override] | None = None
+) -> tuple[Entry, ...]:
+    """The packages of a ``package-lock.json`` and the verdicts on their licences (decision 0025).
+
+    Group ``viewer`` can end up in the bundle; ``viewer-build`` (npm's ``dev``) is used only to
+    build or test it. The licence is the one the lock file records from each package.
+    """
+    try:
+        packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise LockError(f"cannot read {lock}: {exc}") from exc
+    entries = []
+    for path, package in packages.items():
+        if not path:
+            continue  # the project itself
+        name = path.rpartition("node_modules/")[2]
+        group = "viewer-build" if package.get("dev") else "viewer"
+        text = str(package.get("license", ""))
+        category = classify_expression(text) if text else Category.UNKNOWN
+        info = LicenceInfo(text, lock.name, category)
+        override = (overrides or {}).get(canonicalize_name(name))
+        verdict, note = _verdict(group, info, override)
+        entries.append(
+            Entry(group, name, str(package.get("version", "")), lock.name, info, verdict, note)
+        )
+    return tuple(sorted(entries, key=lambda e: (e.group, e.name)))
+
+
 def requirements_from_pyproject(
     path: Path, include_build: bool
 ) -> tuple[str, dict[str, list[str]]]:
@@ -474,6 +504,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--lock", type=Path, help="uv.lock to check against (default: next to pyproject.toml)"
     )
     lock_group.add_argument("--no-lock", action="store_true", help="skip the lock file check")
+    parser.add_argument(
+        "--npm-lock",
+        type=Path,
+        help="package-lock.json to check (default: viewer/ next to pyproject.toml, if present)",
+    )
     parser.add_argument("--path", action="append", help="look up distributions only here")
     parser.add_argument("--inventory", type=Path, help="write the Markdown inventory here")
     args = parser.parse_args(argv)
@@ -489,6 +524,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         report = replace(report, lock_problems=problems)
 
+    npm_lock = args.npm_lock or args.pyproject.parent / "viewer" / "package-lock.json"
+    if args.npm_lock is not None or npm_lock.is_file():
+        try:
+            npm = npm_entries(npm_lock, load_overrides(args.overrides))
+        except LockError as exc:
+            print(f"FAIL: {exc}")
+            return 1
+        report = replace(report, entries=report.entries + npm)
+
     if args.inventory is not None:
         args.inventory.parent.mkdir(parents=True, exist_ok=True)
         args.inventory.write_text(render_inventory(report), encoding="utf-8")
@@ -503,7 +547,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"FAIL: {m}")
     for m in report.lock_problems:
         print(f"FAIL: {m}")
-    counted = ", ".join(f"{g}: {sum(e.group == g for e in report.entries)}" for g in sorted(groups))
+    names = sorted({*groups, *(e.group for e in report.entries)})
+    counted = ", ".join(f"{g}: {sum(e.group == g for e in report.entries)}" for g in names)
     print(f"licence guard: {'FAILED' if report.failed else 'passed'} ({counted})")
     return 1 if report.failed else 0
 

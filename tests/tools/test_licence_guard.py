@@ -4,6 +4,7 @@ Distributions are synthetic ``.dist-info`` folders under a temporary
 directory, so each case controls exactly what metadata the guard sees.
 """
 
+import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -402,3 +403,51 @@ def test_lock_problems_appear_in_the_inventory(tmp_path: Path) -> None:
     assert lock_cli(tmp_path, ["--lock", str(lock), "--inventory", str(inventory)]) == 1
     text = inventory.read_text(encoding="utf-8")
     assert "## Differs from the lock file" in text and "the lock file says 9.9" in text
+
+
+def write_npm_lock(path: Path, packages: dict[str, dict[str, object]]) -> Path:
+    text = json.dumps({"lockfileVersion": 3, "packages": {"": {"name": "viewer"}, **packages}})
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-15.1-01")
+def test_npm_packages_are_judged_by_group(tmp_path: Path) -> None:
+    lock = write_npm_lock(
+        tmp_path / "package-lock.json",
+        {
+            "node_modules/a": {"version": "1.0.0", "license": "MIT"},
+            "node_modules/a/node_modules/@s/b": {"version": "2.0.0", "license": "GPL-3.0-only"},
+            "node_modules/tool": {"version": "3.0.0", "license": "MPL-2.0", "dev": True},
+            "node_modules/none": {"version": "4.0.0"},
+        },
+    )
+    reviewed = lg.Override("MPL-2.0", lg.Category.WEAK_COPYLEFT, frozenset({"viewer-build"}), "r")
+    found = {
+        e.name: (e.group, e.verdict)
+        for e in lg.npm_entries(lock, {lg.canonicalize_name("tool"): reviewed})
+    }
+    assert found == {
+        "a": ("viewer", "ok"),
+        "@s/b": ("viewer", "fail"),
+        "none": ("viewer", "fail"),
+        "tool": ("viewer-build", "warn"),
+    }
+
+
+@pytest.mark.unit
+def test_npm_override_for_tests_does_not_allow_shipping(tmp_path: Path) -> None:
+    lock = write_npm_lock(
+        tmp_path / "package-lock.json",
+        {"node_modules/tool": {"version": "3.0.0", "license": "MPL-2.0"}},
+    )
+    reviewed = lg.Override("MPL-2.0", lg.Category.WEAK_COPYLEFT, frozenset({"viewer-build"}), "r")
+    (entry,) = lg.npm_entries(lock, {lg.canonicalize_name("tool"): reviewed})
+    assert (entry.group, entry.verdict) == ("viewer", "fail")
+
+
+@pytest.mark.unit
+def test_unreadable_npm_lock_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(lg.LockError, match="package-lock"):
+        lg.npm_entries(tmp_path / "package-lock.json")

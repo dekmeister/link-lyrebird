@@ -1,0 +1,20 @@
+{
+  "name": "link-lyrebird-viewer",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "types": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@cesium/engine": "26.7.0",
+    "@ibm/plex-mono": "2.5.0",
+    "@ibm/plex-sans": "2.0.0"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
