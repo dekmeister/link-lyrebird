@@ -21,3 +21,6 @@ htmlcov/
 
 # Native libraries built by tools/build_p528.py
 /src/link_lyrebird/propagation/_native/
+
+# Viewer bundle built by tools/build_viewer.py
+/src/link_lyrebird/server/_viewer/
