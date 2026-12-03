@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 import numpy as np
 import pytest
 
+from link_lyrebird.timeline.leapseconds import BUILT_IN, LeapSecondError
 from link_lyrebird.timeline.timebase import (
     NS_PER_S,
     TimeBase,
@@ -17,7 +18,9 @@ from link_lyrebird.timeline.timebase import (
     TimestampError,
     datetime_to_gps_ns,
     decimal_seconds_to_ns,
+    gps_ns_to_utc_text,
     internal_time_s,
+    parse_iso,
     parse_log_times,
     utc_to_gps_ns,
 )
@@ -169,3 +172,24 @@ def test_internal_time_keeps_precision_over_long_spans() -> None:
 def test_epoch_must_be_utc() -> None:
     with pytest.raises(TimestampError, match="UTC datetime"):
         datetime_to_gps_ns(datetime(2026, 1, 1))
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-3.2-01")
+def test_utc_labels_are_the_inverse_of_reading_them() -> None:
+    """Labels round-trip on both sides of the leap second that ended 2016 and up to the
+    built-in table's expiry (2027-06-28), where GPS's calendar day is already the next one."""
+    for text in (
+        "1980-01-06T00:00:00.000000000Z",
+        "2016-12-31T23:59:59.999999999Z",
+        "2016-12-31T23:59:60.500000000Z",
+        "2017-01-01T00:00:00.000000000Z",
+        "2026-01-01T12:34:56.000000001Z",
+        "2027-06-27T23:59:59.000000000Z",
+    ):
+        assert gps_ns_to_utc_text(parse_iso(text, TimeBase.UTC)) == text
+    last = parse_iso("2027-06-27T23:59:59Z", TimeBase.UTC)
+    with pytest.raises(LeapSecondError, match="expiry"):
+        gps_ns_to_utc_text(last + NS_PER_S)
+    assumed = BUILT_IN.with_assumption(True)
+    assert gps_ns_to_utc_text(last + NS_PER_S, assumed) == "2027-06-28T00:00:00.000000000Z"

@@ -67,6 +67,7 @@ from link_lyrebird.geometry.clearance import effective_radius_m
 from link_lyrebird.geometry.profile import Profile
 from link_lyrebird.ingest import IngestError, Trajectory, ingest_trajectory, scenario_leap_seconds
 from link_lyrebird.ingest.dem import TerrainError
+from link_lyrebird.ingest.measured import MeasuredSeries, aggregate_measured, read_measured
 from link_lyrebird.ingest.patterns import load_pattern
 from link_lyrebird.linkbudget import NoiseModel, Radios, margin_db, received_power_dbm, snr_db
 from link_lyrebird.propagation import itm, p525, two_ray
@@ -1480,6 +1481,116 @@ class RunOutput:
     manifest: dict[str, object]
     """Everything except the run time and the results file hash, added when stored."""
     run_id: str
+    tracks: ResultsTable
+    """Each moving platform's position and attitude at every step centre (decision 0023)."""
+    measured: ResultsTable | None
+    """Measured values per step of the links that declare them, if any do (decision 0023)."""
+
+
+def _tracks_table(
+    scenario: Scenario, logs: dict[str, Trajectory], lines: Timelines
+) -> ResultsTable:
+    """Moving platforms at the step centres; a gap is null (design doc 13.1; decision 0023)."""
+    parts: list[ResultsTable] = []
+    t = lines.analysis_t_s
+    for pid in sorted(logs):
+        track = _track(scenario, _platform(scenario, pid), logs, lines, t)
+        lat, lon, height = ecef_to_geodetic(track.ecef_m)
+        columns = [
+            Column("platform_id", Kind.STRING, np.full(t.size, pid, dtype=object), "platform"),
+            Column(
+                "step",
+                Kind.INT64,
+                np.rint(t / lines.analysis_step_s).astype(np.int64),
+                "analysis step index k",
+            ),
+            Column("time_s", Kind.FLOAT64, t, "step centre T_k, seconds from the scenario epoch"),
+            Column("lat_rad", Kind.FLOAT64, lat, "WGS 84 latitude of the reference point"),
+            Column("lon_rad", Kind.FLOAT64, lon, "WGS 84 longitude of the reference point"),
+            Column("height_m", Kind.FLOAT64, height, "height above the WGS 84 ellipsoid"),
+        ]
+        columns += [
+            Column(
+                f"body_to_ned_q{axis}",
+                Kind.FLOAT64,
+                track.attitude_xyzw[:, i].copy(),
+                f"{axis} of the unit quaternion from body axes to local NED (Hamilton)",
+            )
+            for i, axis in enumerate("xyzw")
+        ]
+        parts.append(ResultsTable(tuple(columns)))
+    return ResultsTable.concat(parts)
+
+
+def _measured_table(
+    scenario: Scenario, series: dict[str, MeasuredSeries], lines: Timelines
+) -> ResultsTable | None:
+    """Measured values on the analysis steps, one row per measured link per step."""
+    parts: list[ResultsTable] = []
+    t = lines.analysis_t_s
+    for link in scenario.document.links:
+        if link.id not in series:
+            continue
+        one = series[link.id]
+        steps = aggregate_measured(one, t, lines.analysis_step_s)
+        columns = [
+            Column("link_id", Kind.STRING, np.full(t.size, link.id, dtype=object), "link"),
+            Column(
+                "step",
+                Kind.INT64,
+                np.rint(t / lines.analysis_step_s).astype(np.int64),
+                "analysis step index k",
+            ),
+            Column(
+                "measured_samples",
+                Kind.INT64,
+                steps.samples,
+                "measured samples with a value in the step's window",
+            ),
+        ]
+        for quantity, unit in (("rx_power", "dbm"), ("snr", "db")):
+            for stat, values in (("min", steps.low), ("mean", steps.mean), ("max", steps.high)):
+                columns.append(
+                    Column(
+                        f"measured_{quantity}_{stat}_{unit}",
+                        Kind.FLOAT64,
+                        values if quantity == one.quantity else np.full(t.size, np.nan),
+                        f"{stat} of the measured {quantity} in the window"
+                        + (", averaged in linear units" if stat == "mean" else ""),
+                    )
+                )
+        parts.append(ResultsTable(tuple(columns)))
+    return ResultsTable.concat(parts) if parts else None
+
+
+def _platform_record(
+    scenario: Scenario, pid: str, logs: dict[str, Trajectory], lines: Timelines
+) -> dict[str, object]:
+    """A platform in the manifest: provenance, antennas and, if it is fixed, where it is."""
+    platform = _platform(scenario, pid)
+    record: dict[str, object] = {
+        "id": pid,
+        "kind": "log" if pid in logs else "fixed",
+        "provenance": logs[pid].provenance if pid in logs else None,
+        "antennas": [
+            {
+                "id": a.id,
+                "lever_arm_body_m": list(a.lever_arm_body_m),
+                "mounting_ypr_rad": list(a.mounting_ypr_rad),
+            }
+            for a in platform.antennas
+        ],
+    }
+    if pid not in logs:
+        track = _track(scenario, platform, logs, lines, np.zeros(1))
+        lat, lon, height = ecef_to_geodetic(track.ecef_m[0])
+        record["position"] = {
+            "lat_rad": float(lat),
+            "lon_rad": float(lon),
+            "height_m": float(height),
+            "body_to_ned_xyzw": [float(q) for q in track.attitude_xyzw[0]],
+        }
+    return record
 
 
 def software_versions() -> dict[str, str]:
@@ -1870,6 +1981,15 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
         raise RunError(f"scenario.leap_seconds / epoch_utc: {exc}") from exc
     on_links = sorted({ref.split("/")[0] for link in doc.links for ref in (link.tx, link.rx)})
     logs = _ingest(scenario, on_links, table, epoch_gps_ns)
+    measured: dict[str, MeasuredSeries] = {}
+    for link in doc.links:
+        if link.measured is not None:
+            try:
+                measured[link.id] = read_measured(
+                    link.measured, epoch_gps_ns=epoch_gps_ns, leap_seconds=table
+                )
+            except IngestError as exc:
+                raise RunError(f"link {link.id!r}: measured data: {exc}") from exc
     fast = _fast_step(scenario, logs)
     patterns: dict[str, GainPattern] = {}
     for link in doc.links:
@@ -1882,6 +2002,12 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
     assumption_used = table.assume_none_after_expiry and (
         epoch_gps_ns >= expiry_ns
         or any(bool(t.provenance.get("leap_second_assumption_used")) for t in logs.values())
+        or any(
+            link.measured is not None
+            and link.measured.time_base != "GPS"
+            and table.assumed_after(measured[link.id].last_gps_ns)
+            for link in doc.links
+        )
     )
     parts: dict[str, list[LinkRows]] = {link.id: [] for link in doc.links}
     try:
@@ -1933,6 +2059,18 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
                     "bandwidth_hz": radios.noise.bandwidth_hz,
                     "noise_power_dbm": radios.noise.noise_power_dbm,
                 },
+                "measured": None
+                if link.measured is None
+                else {
+                    "path": str(link.measured.path),
+                    "time_base": link.measured.time_base,
+                    "clock_offset_s": link.measured.clock_offset_s,
+                    "column": link.measured.value.column,
+                    "quantity": link.measured.value.quantity,
+                    "unit": link.measured.value.unit,
+                    "rows": measured[link.id].rows,
+                    "rows_with_a_value": int(measured[link.id].level.size),
+                },
                 "cross_polar_cap_db": min(
                     tx.antenna.cross_polar_limit_db, rx.antenna.cross_polar_limit_db
                 ),
@@ -1951,6 +2089,9 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
     for platform_id, trajectory in sorted(logs.items()):
         src = trajectory.source
         inputs.append(InputFile(f"log {platform_id}", src.path, src.sha256, src.size_bytes))
+    for link_id, series in sorted(measured.items()):
+        src = series.source
+        inputs.append(InputFile(f"measured {link_id}", src.path, src.sha256, src.size_bytes))
     for ref, pattern in sorted(patterns.items()):
         if pattern.info.sha256 is not None:
             path = Path(pattern.info.name)
@@ -2001,17 +2142,20 @@ def compute_run(scenario: Scenario, *, strict: bool = False, jobs: int | None = 
             "terrain_step_limit": None if binding is None else binding.describe(),
         },
         "terrain": None if terrain is None else terrain.describe(),
-        "leap_seconds": {**table.describe(), "assumption_used": assumption_used},
-        "platforms": [
-            {
-                "id": pid,
-                "kind": "log" if pid in logs else "fixed",
-                "provenance": logs[pid].provenance if pid in logs else None,
-            }
-            for pid in on_links
-        ],
+        "leap_seconds": {
+            **table.describe(),
+            "assumption_used": assumption_used,
+            "entries": [[day.isoformat(), offset] for day, offset in table.entries],
+        },
+        "platforms": [_platform_record(scenario, pid, logs, timelines) for pid in on_links],
         "links": link_records,
         "flags": dict(sorted({**FLAG_DESCRIPTIONS, **_model_flag_texts(model_flags)}.items())),
         "columns": {c.name: c.description for c in results.columns},
     }
-    return RunOutput(results, manifest, run_id)
+    return RunOutput(
+        results,
+        manifest,
+        run_id,
+        _tracks_table(scenario, logs, timelines),
+        _measured_table(scenario, measured, timelines),
+    )

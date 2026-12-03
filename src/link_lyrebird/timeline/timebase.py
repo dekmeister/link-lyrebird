@@ -121,6 +121,30 @@ def utc_to_gps_ns(
     return label_ns + leap_seconds.gps_minus_utc_s(day) * NS_PER_S
 
 
+def gps_ns_to_utc_text(gps_ns: int, leap_seconds: LeapSecondTable = BUILT_IN) -> str:
+    """ISO 8601 UTC label of an instant, to the nanosecond, ending in ``Z``.
+
+    The inverse of :func:`utc_to_gps_ns`; an instant inside a leap second is
+    written 23:59:60. Raises LeapSecondError on or after the table's expiry
+    unless the table carries the opt-in assumption (decision 0010).
+    """
+    day = date.fromordinal(_GPS_EPOCH_ORDINAL + gps_ns // (SECONDS_PER_DAY * NS_PER_S))
+    # GPS time leads UTC, so the UTC day is the GPS day or the one before it.
+    before_expiry = gps_ns < leap_seconds.expiry_gps_ns()
+    if day >= leap_seconds.expires and before_expiry:
+        day = date.fromordinal(day.toordinal() - 1)
+    start = utc_to_gps_ns(day.year, day.month, day.day, 0, 0, 0, 0, leap_seconds)
+    if gps_ns < start:
+        day = date.fromordinal(day.toordinal() - 1)
+        start = utc_to_gps_ns(day.year, day.month, day.day, 0, 0, 0, 0, leap_seconds)
+    seconds, frac_ns = divmod(gps_ns - start, NS_PER_S)
+    if seconds >= SECONDS_PER_DAY:  # the leap second at the end of the day
+        clock = f"23:59:{60 + seconds - SECONDS_PER_DAY:02d}"
+    else:
+        clock = f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+    return f"{day.isoformat()}T{clock}.{frac_ns:09d}Z"
+
+
 def gps_label_to_gps_ns(y: int, mo: int, d: int, h: int, mi: int, s: int, frac_ns: int = 0) -> int:
     """GPS nanoseconds of a GPS calendar label (GPS time has no leap seconds)."""
     if s == 60:

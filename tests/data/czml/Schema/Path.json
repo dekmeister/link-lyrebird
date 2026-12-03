@@ -1,0 +1,50 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://analyticalgraphicsinc.github.io/czml-writer/Schema/Path.json",
+    "title": "Path",
+    "description": "A path, which is a polyline defined by the motion of an object over time. The possible vertices of the path are specified by the `position` property. Note that because clients cannot render a truly infinite path, the path must be limited, either by defining availability for this object, or by using the `leadTime` and `trailTime` properties.",
+    "type": "object",
+    "properties": {
+        "show": {
+            "$ref": "Boolean.json",
+            "description": "Whether or not the path is shown.",
+            "default": true
+        },
+        "leadTime": {
+            "$ref": "Double.json",
+            "description": "The time ahead of the animation time, in seconds, to show the path. The time will be limited to not exceed the object's availability. By default, the value is unlimited, which effectively results in drawing the entire available path of the object."
+        },
+        "trailTime": {
+            "$ref": "Double.json",
+            "description": "The time behind the animation time, in seconds, to show the path. The time will be limited to not exceed the object's availability. By default, the value is unlimited, which effectively results in drawing the entire available path of the object."
+        },
+        "width": {
+            "$ref": "Double.json",
+            "description": "The width of the path line.",
+            "default": 1.0
+        },
+        "resolution": {
+            "$ref": "Double.json",
+            "description": "The maximum step-size, in seconds, used to sample the path. If the `position` property has data points farther apart than resolution specifies, additional samples will be computed, creating a smoother path.",
+            "default": 60.0
+        },
+        "material": {
+            "$ref": "PolylineMaterial.json",
+            "description": "The material to use to draw the path.",
+            "default": "solid white"
+        },
+        "materialMode": {
+            "$ref": "PathMode.json",
+            "description": "Whether the material applies to the whole path or portions of the path.",
+            "default": "WHOLE"
+        },
+        "distanceDisplayCondition": {
+            "$ref": "DistanceDisplayCondition.json",
+            "description": "The display condition specifying at what distance from the camera this path will be displayed."
+        },
+        "relativeTo": {
+            "$ref": "String.json",
+            "description": "If specified, indicates that the path should be drawn in a different reference frame. If the value is \"FIXED\" or \"INERTIAL\", the path will be drawn in that frame. Otherwise, the value is the ID of an object and the path will be drawn relative to that object."
+        }
+    }
+}

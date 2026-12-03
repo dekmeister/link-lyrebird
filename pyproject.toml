@@ -23,8 +23,10 @@ classifiers = [
 # pyarrow (Stage 6, Parquet results) is named in design doc section 15 and recorded in
 # docs/decisions/0013-run-folder-and-link-budget.md; rasterio and pyogrio (Stage 8, DEM and
 # vector reading through bundled GDAL wheels) are named in design doc section 15 and recorded in
-# docs/decisions/0017-terrain-composite-and-gdal.md.
+# docs/decisions/0017-terrain-composite-and-gdal.md; matplotlib (Stage 11, plots and PDF) is
+# recorded in docs/decisions/0023-exports-and-measured-data.md.
 dependencies = [
+    "matplotlib>=3.9",
     "numpy>=2.0",
     "pyarrow>=17",
     "pydantic>=2.7,<3",
@@ -45,6 +47,9 @@ dev = [
     "packaging>=24.2",
     "types-PyYAML>=6.0",
     "scipy-stubs>=1.11",
+    # Independent readers for the export tests (decision 0023); never imported by the core.
+    "jsonschema>=4.23",
+    "pandas>=2.2",
 ]
 # Build-time only; never imported by the core. See docs/decisions/0001-freezing-tool.md.
 freeze = [

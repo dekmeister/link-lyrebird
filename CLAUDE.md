@@ -42,9 +42,13 @@ mypy --strict src                      # types
 python tools/licence_guard.py          # dependency licence check; also fails if the installed
                                        # packages differ from uv.lock (decision 0016)
 python tools/verification_matrix.py    # rebuild docs/verification-status.md
-pytest -m bench --bench -s             # 4-hour time and memory budgets (minutes; decision 0022)
+pytest -m bench --bench -s             # OPTIONAL: 4-hour time and memory budgets (minutes). Not in CI
+                                       # or the stage gate; run only when asked or when investigating
+                                       # performance (decision 0022)
 lyrebird validate <scenario.yaml>      # schema check
 lyrebird run <scenario.yaml> [--jobs N]  # compute a run; results do not depend on N
+lyrebird export FORMAT <run> --out F    # csv, parquet, gpkg, czml, kml, outages, budget, plot,
+                                       # comparison; reads only the run folder (decision 0023)
 lyrebird position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
                                        # convert one position (CRS, datum, lever arm)
 lyrebird log-summary <scenario.yaml> <platform>  # read one log as a run would

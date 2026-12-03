@@ -50,6 +50,18 @@ def main() -> int:
             # core imports without it), which PyInstaller's analysis cannot see.
             "--hidden-import",
             "pyarrow.parquet",
+            # matplotlib loads a file format's backend by name when it saves (decision 0023).
+            *(
+                arg
+                for kind in ("agg", "pdf", "svg")
+                for arg in ("--hidden-import", f"matplotlib.backends.backend_{kind}")
+            ),
+            # Test-only packages and window toolkits that optional imports would pull in.
+            *(
+                arg
+                for name in ("pandas", "jsonschema", "tkinter", "_tkinter")
+                for arg in ("--exclude-module", name)
+            ),
             # rasterio and pyogrio (decision 0017) bundle their own GDAL and PROJ in
             # ``*.libs`` folders and carry gdal_data and proj_data next to the package;
             # pyinstaller-hooks-contrib has no hook for either, so collect everything.

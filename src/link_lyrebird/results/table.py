@@ -27,6 +27,10 @@ import numpy.typing as npt
 UNIT_SUFFIXES = ("_m", "_s", "_hz", "_rad", "_w", "_dbm", "_dbi", "_db", "_k")
 
 
+DIMENSIONLESS = frozenset({"body_to_ned_qx", "body_to_ned_qy", "body_to_ned_qz", "body_to_ned_qw"})
+"""Float columns with no unit: quaternion components (decision 0023). Every other needs a suffix."""
+
+
 class Kind(Enum):
     STRING = "string"
     INT64 = "int64"
@@ -62,7 +66,7 @@ class ResultsTable:
             raise ResultsTableError(f"columns have different lengths: {sorted(lengths)}")
         for column in self.columns:
             if column.kind is Kind.FLOAT64:
-                if not column.name.endswith(UNIT_SUFFIXES):
+                if not (column.name.endswith(UNIT_SUFFIXES) or column.name in DIMENSIONLESS):
                     raise ResultsTableError(
                         f"float column {column.name!r} must end in a unit suffix "
                         f"({', '.join(UNIT_SUFFIXES)}; design doc 3)"

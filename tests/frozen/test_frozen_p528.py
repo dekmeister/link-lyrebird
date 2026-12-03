@@ -49,7 +49,13 @@ def test_p528_scenario_runs_from_executable(
     )
     assert result.returncode == 0, result.stderr
     output = compute_run(load_scenario(path))
-    write_run(folder / "unfrozen", output.table, output.manifest)
+    write_run(
+        folder / "unfrozen",
+        output.table,
+        output.manifest,
+        tracks=output.tracks,
+        measured=output.measured,
+    )
     a = (folder / "frozen" / "results.parquet").read_bytes()
     b = (folder / "unfrozen" / "results.parquet").read_bytes()
     assert a == b

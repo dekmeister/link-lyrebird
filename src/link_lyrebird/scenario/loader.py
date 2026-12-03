@@ -336,6 +336,11 @@ def _link_issues(
             return
         snr_mode = (radio.noise_figure_db, radio.bandwidth_hz, radio.required_snr_db)
         has_snr_mode = all(value is not None for value in snr_mode)
+        if link.measured is not None and link.measured.value.quantity == "snr" and not has_snr_mode:
+            yield issue(
+                ("links", index, "measured"),
+                f"measured SNR needs a predicted SNR: the radio of {link.rx!r} is not in SNR mode",
+            )
         has_sensitivity = radio.sensitivity_dbm is not None
         if has_snr_mode and has_sensitivity:
             yield issue(
