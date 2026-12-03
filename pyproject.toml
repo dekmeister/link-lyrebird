@@ -35,6 +35,8 @@ dependencies = [
     "PyYAML>=6.0",
     "rasterio>=1.4",
     "scipy>=1.11",
+    # The embedded viewer window (decision 0025). Windows only: elsewhere the browser is used.
+    "pywebview>=6.0; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
@@ -50,6 +52,9 @@ dev = [
     # Independent readers for the export tests (decision 0023); never imported by the core.
     "jsonschema>=4.23",
     "pandas>=2.2",
+    # Browser tests of the viewer (decision 0025); never imported by the core. Pinned, because
+    # each version drives one Chromium build.
+    "playwright==1.64.0",
 ]
 # Build-time only; never imported by the core. See docs/decisions/0001-freezing-tool.md.
 freeze = [
@@ -85,6 +90,8 @@ fail_under = 90
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# The owner's UI handover, kept as supplied (decision 0025).
+extend-exclude = ["docs/ui"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "PTH", "RUF", "N"]

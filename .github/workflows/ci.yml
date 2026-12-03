@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Install the viewer's packages (decision 0025; install scripts are off)
+        working-directory: viewer
+        run: npm ci
       - name: Install from the lock file (ISSUE-006)
         shell: bash
         run: |
@@ -29,6 +35,11 @@ jobs:
           uv export --frozen --extra dev --no-emit-project -o build/requirements.txt
           python -m pip install --require-hashes -r build/requirements.txt
           python -m pip install --no-deps -e .
+      - name: Install the browser of the viewer tests (decision 0025)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then python -m playwright install --with-deps chromium
+          else python -m playwright install chromium; fi
       - name: Build the P.528 and ITM libraries (decisions 0014, 0021, Linux, g++)
         if: runner.os != 'Windows'
         run: |
@@ -51,6 +62,11 @@ jobs:
           ruff format --check .
       - name: Mypy
         run: mypy --strict src tools
+      - name: Front-end types and unit tests
+        working-directory: viewer
+        run: |
+          npm run types
+          npm test
       - name: Licence guard (core)
         run: python tools/licence_guard.py --inventory build/licence-inventory.md
       - name: Tests with coverage
@@ -62,6 +78,7 @@ jobs:
           path: |
             build/req-report-*.json
             build/licence-inventory.md
+            build/different-from-baseline/
 
   frozen:
     name: Frozen executable (${{ matrix.os }})
@@ -79,6 +96,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Install the viewer's packages (decision 0025; install scripts are off)
+        working-directory: viewer
+        run: npm ci
       - name: Install from the lock file (ISSUE-006)
         shell: bash
         run: |
@@ -88,6 +111,11 @@ jobs:
           uv export --frozen --extra dev --extra freeze --no-emit-project -o build/requirements.txt
           python -m pip install --require-hashes -r build/requirements.txt
           python -m pip install --no-deps -e .
+      - name: Install the browser of the viewer tests (decision 0025)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then python -m playwright install --with-deps chromium
+          else python -m playwright install chromium; fi
       - name: Build the P.528 and ITM libraries (decisions 0014, 0021, Linux, g++)
         if: runner.os != 'Windows'
         run: |

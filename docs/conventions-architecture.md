@@ -513,7 +513,8 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 - A small Python server binds to 127.0.0.1 only and serves the viewer bundle, the run data and the map tiles.
 - CesiumJS and all other front-end assets are vendored in the repository build. Nothing is loaded from a CDN.
 - In the default build, Cesium's online services (Cesium ion terrain, default imagery, geocoder) are compiled out, not just switched off. A test asserts that the page makes no request to any other host.
-- The server refuses a request whose `Host` header does not name it, answers only GET and HEAD, and serves files only from the viewer bundle and the tile folder (decision 0024).
+- The server refuses a request whose `Host` header does not name it, answers only GET and HEAD apart from its settings route, and serves files only from the viewer bundle and the tile folder (decision 0024).
+- The one route that writes is `PUT /api/settings`. It accepts a JSON object from the server's own pages only, with a fixed list of keys, and stores it in a file of the user's. The default build has no key for a token (decision 0025).
 - The API returns stored values in stored units, found by column name, and never interpolates. A missing value is null and an infinity is text. A response to a time names the step it used and that step's time (decision 0024).
 
 ### Terrain and imagery
@@ -527,6 +528,8 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 ### Time-dynamic display
 
 - The core writes CZML for platform paths, orientations and link lines. Link lines are coloured by margin and marked where flagged.
+- The margin state of a link is failed below 0 dB, marginal from 0 dB to the link's `marginal_margin` key (default 3 dB) and good at or above it. It is for display and changes no result (decision 0025).
+- The link budget panel shows losses as negative contributions, so that the column adds up to the received power. The core makes these signed values; everything stored or exported keeps positive losses (decision 0025).
 - Cesium's clock and timeline provide play, pause, speed control and scrubbing in both directions.
 - Cesium interpolates positions between samples for smooth motion. That interpolation is cosmetic. Displayed numbers come from the stored run at the nearest analysis step and are never interpolated by the viewer.
 
@@ -553,6 +556,7 @@ The viewer is a CesiumJS page served from the local machine. It reads a stored r
 - Online services affect display only. The core, the analysis DEM and every computed number are identical in both builds.
 - When online terrain or imagery is active, the viewer shows a persistent indicator, because the displayed terrain is then not the terrain the analysis used.
 - The online build's content security policy allows only the listed Cesium hosts. A test asserts that no other host is contacted.
+- The first version of the online build offers online terrain only, not imagery (decision 0025).
 - The build option is `LYREBIRD_ONLINE_SERVICES`, and only the value `on` selects the online bundle; unset, empty or any other value gives the default (decision 0024).
 
 ### Windows executable
@@ -577,9 +581,11 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 - A run is immutable. Changing anything produces a new run.
 - The run folder holds `results.parquet` and `manifest.json`. The worst and best rows store the terms of the sample where each occurred, in columns named `_at_min` and `_at_max`. A row's flags are a list of names that the manifest explains, and the run identifier is derived from the hashes of the inputs and the software versions (decision 0013).
 - The run folder also holds `envelopes.parquet`: for each link, bins of 16, 64, 256 and so on consecutive steps with the smallest and largest value of each plotted series, the number of missing steps and the flags. Its hash is in the manifest (decision 0022).
-- The run folder also holds `tracks.parquet`: each moving platform's WGS 84 position (ellipsoidal height) and body-to-NED quaternion at every step centre, with nulls where the log has a gap. The quaternion components are the only float columns with no unit suffix. Fixed platforms, lever arms, mountings and the leap-second entries used are in the manifest (decision 0023).
+- The run folder also holds `tracks.parquet`: each moving platform's WGS 84 position (ellipsoidal height) and body-to-NED quaternion at every step centre, with nulls where the log has a gap. The quaternion components and the diffraction parameter `bullington_nu` are the only float columns with no unit suffix. Fixed platforms, lever arms, mountings and the leap-second entries used are in the manifest (decision 0023).
 - If a link declares measured data, the run folder also holds `measured.parquet`: the number of measured samples in each step's window and their smallest, linear-mean and largest value. A step with none is null; measured values are never interpolated (decision 0023).
 - If a link's model uses terrain, the run folder also holds `profiles.parquet`: the full profile the model was given at each step, with the Earth's bulge, the direct ray and the first Fresnel radius at every point, and nulls where the DEM has no height (decision 0024).
+- For display only, the run folder also holds `patterns.parquet`, the gain of each antenna on a link at every 2 degrees of theta and phi, and, if the terrain has buildings, `buildings.parquet`, their footprints with a base and a top height (decision 0025). The envelopes also cover the budget terms and the measured values.
+- With P.526, the results hold the distance and the diffraction parameter of the Bullington point (decision 0025).
 
 ### Exports
 
@@ -596,7 +602,7 @@ A run is a folder holding columnar result files and a manifest. Every export is 
 - Every export embeds or accompanies the run identifier, so a figure in a report can be traced to its manifest.
 - An export reads only the run folder, never overwrites a file and gives the same bytes when repeated (decision 0023).
 - The GeoPackage has one point per link per step per moving platform, at the platform's reference point, in EPSG:4979 with every results column as an attribute (decision 0023).
-- CZML holds positions, orientations, antenna positions and link lines coloured by margin band, and no margin numbers, because clients interpolate sampled numbers. Its orientation turns Cesium's model axes (x forward, z up) to Earth-fixed axes (decision 0023).
+- CZML holds positions, orientations, antenna positions, boresights and link lines coloured by margin state, and no margin numbers, because clients interpolate sampled numbers. Its orientation turns Cesium's model axes (x forward, z up) to Earth-fixed axes (decision 0023).
 - KML altitudes are heights above the EGM96 geoid (OGC KML 2.3 section 6.2), so the KML export requires an EGM96 grid and applies H = h - N (decision 0023).
 - The link budget at a time is that of the nearest stored step, and the output states the step and its time (decision 0023).
 - An outage is a run of steps whose margin is strictly below the threshold, from the start of the first step's window to the end of the last one's. Crossings are not interpolated, and missing steps form `no_data` intervals that are never counted as outage (decision 0023).

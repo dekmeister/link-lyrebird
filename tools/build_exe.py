@@ -69,6 +69,9 @@ def main() -> int:
             # core imports without it), which PyInstaller's analysis cannot see.
             "--hidden-import",
             "pyarrow.parquet",
+            # cli/view.py imports pywebview by name, and only on Windows (decision 0025). The
+            # hooks of pyinstaller-hooks-contrib add its WebView2 and .NET libraries.
+            *(("--hidden-import", "webview") if win else ()),
             # matplotlib loads a file format's backend by name when it saves (decision 0023).
             *(
                 arg

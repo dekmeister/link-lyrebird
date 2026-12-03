@@ -45,6 +45,9 @@ ADDED_SINCE = {
     "clearance_m": "",
     "fresnel_radius_m": "",
     "propagation_mode": "",
+    # Stage 13 (decision 0025): the Bullington point, empty without P.526.
+    "bullington_distance_m": "",
+    "bullington_nu": "",
     # Stage 9 (decision 0021): the two-ray term and the gains along the reflected ray at
     # the worst and best samples, empty without a two-ray model.
     "ground_reflection_loss_at_min_db": "",

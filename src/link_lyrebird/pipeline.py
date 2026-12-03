@@ -84,6 +84,8 @@ from link_lyrebird.propagation.model import (
     check_envelope,
 )
 from link_lyrebird.propagation.registry import PlannedModel, get_model
+from link_lyrebird.results.display import marginal_limit_db
+from link_lyrebird.results.display_data import buildings_table, patterns_table
 from link_lyrebird.results.profiles import ProfileRows, ProfileSpool
 from link_lyrebird.results.table import Column, Kind, ResultsTable
 from link_lyrebird.scenario import Scenario
@@ -718,6 +720,8 @@ class SlowTerms:
     additive_loss_db: FloatArray
     clearance_m: FloatArray
     fresnel_radius_m: FloatArray
+    bullington_distance_m: FloatArray
+    bullington_nu: FloatArray
     mode: list[str | None]
     flags: list[set[str]]
     profiles: list[tuple[int, dict[str, npt.NDArray[np.generic]]]] = field(default_factory=list)
@@ -801,6 +805,8 @@ def slow_terms(
         return np.full(n, np.nan)
 
     out = SlowTerms(
+        nan(),
+        nan(),
         nan(),
         nan(),
         nan(),
@@ -1003,6 +1009,9 @@ def slow_terms(
             if "clearance_m" in result.diagnostics:
                 out.clearance_m[k] = result.diagnostics["clearance_m"]
                 out.fresnel_radius_m[k] = result.diagnostics["fresnel_radius_m"]
+            if "bullington_nu" in result.diagnostics:
+                out.bullington_nu[k] = result.diagnostics["bullington_nu"]
+                out.bullington_distance_m[k] = result.diagnostics["bullington_distance_m"]
     out.loss_db[idx] = total
     out.excess_db[idx] = total - fsl
     if len(models) > 1:
@@ -1367,6 +1376,8 @@ _SLOW_COLUMNS = (
     ("additive_loss_db", "additive_loss_db"),
     ("clearance_m", "clearance_m"),
     ("fresnel_radius_m", "fresnel_radius_m"),
+    ("bullington_distance_m", "bullington_distance_m"),
+    ("bullington_nu", "bullington_nu"),
 )
 
 # Column order and descriptions of the results file (design doc 13.1).
@@ -1405,6 +1416,9 @@ _COLUMN_DOCS: dict[str, str] = {
     "Earth; design doc 7.3); negative when the ray is blocked",
     "fresnel_radius_m": "first Fresnel radius at the worst obstacle at T_k; clearance below "
     "0.6 of it is obstructed (design doc 7.3)",
+    "bullington_distance_m": "distance from the transmitter to the Bullington point at T_k, or to "
+    "the point of largest nu when the path is not trans-horizon (P.526-16 section 4.5.1)",
+    "bullington_nu": "the nu of that point: nu_b (eq. 55), or nu_max (eq. 51)",
     "propagation_mode": "the primary model's propagation mode at T_k",
     "time_at_min_s": "time of the worst sample",
     "time_at_max_s": "time of the best sample",
@@ -1535,6 +1549,10 @@ class RunOutput:
     """Measured values per step of the links that declare them, if any do (decision 0023)."""
     profiles: ProfileSpool | None = None
     """Path profiles waiting to be moved into the run folder (decision 0024)."""
+    patterns: ResultsTable | None = None
+    """Antenna gains on a display grid (decision 0025)."""
+    buildings: ResultsTable | None = None
+    """Building footprints, if the run's terrain has any (decision 0025)."""
 
 
 def _tracks_table(
@@ -2141,6 +2159,9 @@ def _compute_run(
                 "margin_mode": radios.margin_mode,
                 "required_snr_db": radios.required_snr_db,
                 "sensitivity_dbm": radios.sensitivity_dbm,
+                "marginal_margin_db": marginal_limit_db(
+                    {"marginal_margin_db": link.marginal_margin_db}
+                ),
                 "noise": None
                 if radios.noise is None
                 else {
@@ -2241,6 +2262,10 @@ def _compute_run(
         "flags": dict(sorted({**FLAG_DESCRIPTIONS, **_model_flag_texts(model_flags)}.items())),
         "columns": {c.name: c.description for c in results.columns},
     }
+    try:
+        buildings = None if terrain is None else buildings_table(terrain)
+    except TerrainError as exc:
+        raise RunError(f"environment: {exc}") from exc
     if spool is not None:
         spool.finish(run_id)
     return RunOutput(
@@ -2250,4 +2275,6 @@ def _compute_run(
         _tracks_table(scenario, logs, timelines),
         _measured_table(scenario, measured, timelines),
         spool,
+        patterns_table(patterns),
+        buildings,
     )

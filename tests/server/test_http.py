@@ -1,6 +1,7 @@
 """The local server's limits and the build option (PLAN.md Stage 12; decision 0024)."""
 
 import http.client
+import re
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,6 +12,8 @@ import pytest
 
 from link_lyrebird.server import LocalServer, Response, ServerError
 from link_lyrebird.server.policy import content_security_policy, online_hosts
+
+VIEWER = build_viewer.VIEWER
 
 
 def api(path: str, query: dict[str, list[str]]) -> Response:
@@ -132,8 +135,48 @@ def test_only_the_documented_value_selects_online(value: str | None, tmp_path: P
     assert build_viewer.variant(environ) == "default"
     build_viewer.build(tmp_path / "b", build_viewer.variant(environ))
     assert online_hosts(tmp_path / "b") == ()
-    text = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "b").rglob("*.*"))
-    assert "https://" not in text and "cesium" not in text.lower()
+    data = b"".join(p.read_bytes() for p in (tmp_path / "b").rglob("*.*"))
+    # The bundle holds CesiumJS itself, so "cesium" is expected; its services are not.
+    for word in (b"https://", b"cesium.com", b"virtualearth", b"googleapis", b"arcgis.com"):
+        assert word not in data, word
+
+
+@pytest.mark.unit
+@pytest.mark.req("CONV-12.6-02")
+@pytest.mark.req("CONV-12.6-03")
+def test_neither_bundle_holds_an_access_token(tmp_path: Path) -> None:
+    ion = VIEWER / "node_modules" / "@cesium" / "engine" / "Source" / "Core" / "Ion.js"
+    token = re.compile(rb"eyJ[A-Za-z0-9_-]{10}")
+    assert token.search(ion.read_bytes())  # CesiumJS ships one, so the search can find it
+    for chosen in ("default", "online"):
+        build_viewer.build(tmp_path / chosen, chosen)
+        for path in (p for p in (tmp_path / chosen).rglob("*") if p.is_file()):
+            assert not token.search(path.read_bytes()), path
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("text", "default", "online"),
+    [
+        ("fetch('https://api.example/')", True, False),
+        ("fetch('http://api.example/')", True, False),
+        ("'eyJhbGciOiJIUzI1NiJ9.e30.x'", True, True),
+        ("xmlns='http://www.w3.org/2000/svg'", False, False),
+    ],
+)
+def test_the_scan_finds_addresses_and_tokens(
+    tmp_path: Path, text: str, default: bool, online: bool
+) -> None:
+    (tmp_path / "app.js").write_text(text, encoding="utf-8")
+    assert bool(build_viewer.scan(tmp_path, "default")) is default
+    assert bool(build_viewer.scan(tmp_path, "online")) is online
+
+
+@pytest.mark.unit
+def test_installing_the_packages_runs_no_scripts() -> None:
+    # @ibm/plex-* would send telemetry from its install script (CLAUDE.md rule 9).
+    lines = (VIEWER / ".npmrc").read_text(encoding="utf-8").splitlines()
+    assert "ignore-scripts=true" in lines
 
 
 @pytest.mark.unit

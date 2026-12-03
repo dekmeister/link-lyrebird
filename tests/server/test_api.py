@@ -42,14 +42,21 @@ def get(api: RunApi, path: str, **query: object) -> tuple[int, Any]:
 def stored(run: Path, name: str, **where: object) -> dict[str, list[Any]]:
     """The file's rows with the given values."""
     table = pq.read_table(run / name).to_pydict()
-    rows = [i for i in range(len(table["step"])) if all(table[k][i] == v for k, v in where.items())]
+    rows = [
+        i
+        for i in range(len(next(iter(table.values()))))
+        if all(table[k][i] == v for k, v in where.items())
+    ]
     return {k: [v[i] for i in rows] for k, v in table.items()}
 
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return measured_run(tmp_path_factory.mktemp("api ünï") / "scenario folder")
+
+
+def measured_run(folder: Path) -> Path:
     """The free-space example with a dropout (null steps) and measured data on its last link."""
-    folder = tmp_path_factory.mktemp("api ünï") / "scenario folder"
     shutil.copytree(ROOT / "examples" / "free-space", folder)
     log = folder / "logs" / "uav1.csv"
     lines = log.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -264,3 +271,136 @@ def test_over_http(served: str, api: RunApi, links: list[str]) -> None:
         assert response.read() == api("budget", {"link": [links[0]], "time": ["1.5 s"]}).body
     with pytest.raises(urllib.error.HTTPError, match="400"):
         urllib.request.urlopen(f"{served}api/budget?link={links[0]}", timeout=30)
+
+
+# Decision 0025: what the viewer shows.
+
+
+@pytest.mark.e2e
+@pytest.mark.req("CONV-12.4-03")
+@pytest.mark.parametrize(("statistic", "end"), [("worst", "min"), ("best", "max")])
+def test_display_rows_are_the_stored_row_with_losses_negative(
+    api: RunApi, run: Path, links: list[str], statistic: str, end: str
+) -> None:
+    status, reply = get(api, "display", link=links[1], time="12 s", statistic=statistic)
+    assert status == 200
+    file = stored(run, "results.parquet", link_id=links[1], step=reply["step"])
+    rows = {r["key"]: r for r in reply["rows"]}
+    column = {
+        "tx_power": ("tx_power_dbm", 1),
+        "tx_feeder_loss": ("tx_feeder_loss_db", -1),
+        "tx_gain": (f"tx_gain_at_{end}_dbi", 1),
+        "basic_loss": (f"basic_loss_at_{end}_db", -1),
+        "polarisation_loss": (f"polarisation_loss_at_{end}_db", -1),
+        "rx_gain": (f"rx_gain_at_{end}_dbi", 1),
+        "rx_feeder_loss": ("rx_feeder_loss_db", -1),
+    }
+    assert [r["key"] for r in reply["rows"] if r["kind"] == "contribution"] == list(column)
+    for key, (name, sign) in column.items():
+        assert rows[key]["value"] == sign * file[name][0], key
+    assert rows["basic_loss"]["value"] < -80  # a loss, over kilometres at 2.4 GHz
+    # Design doc 3: unrounded terms add up; 1e-9 dB is float64 rounding with room.
+    total = sum(rows[key]["value"] for key in column)
+    assert total == pytest.approx(file[f"rx_power_{end}_dbm"][0], abs=1e-9)
+    assert rows["rx_feeder_loss"]["level_dbm"] == pytest.approx(total, abs=1e-9)
+    assert reply["sample_time_s"] == file[f"time_at_{end}_s"][0]
+    # Directions and gain of each antenna belong to the same sample, and tx is not rx.
+    for side in ("tx", "rx"):
+        assert reply["directions"][side] == {
+            "theta_rad": file[f"{side}_theta_at_{end}_rad"][0],
+            "phi_rad": file[f"{side}_phi_at_{end}_rad"][0],
+            "gain_dbi": file[f"{side}_gain_at_{end}_dbi"][0],
+        }
+    assert reply["directions"]["tx"] != reply["directions"]["rx"]
+
+
+@pytest.mark.e2e
+def test_term_series_is_signed_at_steps_and_in_envelopes(
+    api: RunApi, run: Path, links: list[str]
+) -> None:
+    ask = {"link": links[0], "key": "basic_loss"}
+    _, steps = get(api, "term", **ask, max_points=20000)
+    file = stored(run, "results.parquet", link_id=links[0])["basic_loss_at_min_db"]
+    want = [None if v is None else -v for v in file]
+    assert steps["level"] is None and steps["columns"]["low"] == steps["columns"]["high"] == want
+    _, bins = get(api, "term", **ask, max_points=4)
+    assert bins["level"] is not None
+    present = [v for v in want if v is not None]
+    # The bins cover the whole run, so their extremes are the run's: the dips survive.
+    assert min(v for v in bins["columns"]["low"] if v is not None) == min(present)
+    assert max(v for v in bins["columns"]["high"] if v is not None) == max(present)
+    assert get(api, "term", link=links[0], key="nothing")[0] == 400
+
+
+@pytest.mark.e2e
+def test_measured_values_are_served_at_every_zoom(api: RunApi, run: Path, links: list[str]) -> None:
+    """ISSUE-014."""
+    _, reply = get(api, "series", link=links[1], max_points=4)
+    assert reply["level"] is not None
+    file = [
+        v for v in stored(run, "measured.parquet")["measured_rx_power_min_dbm"] if v is not None
+    ]
+    low = [v for v in reply["measured"]["measured_rx_power_min_low_dbm"] if v is not None]
+    assert min(low) == min(file)
+    assert get(api, "series", link=links[0], max_points=4)[1]["measured"] is None
+
+
+@pytest.mark.e2e
+def test_summary_flags_and_platforms(api: RunApi, run: Path, links: list[str]) -> None:
+    _, summary = get(api, "summary", link=links[0])
+    file = stored(run, "results.parquet", link_id=links[0])
+    missing = sum(v is None for v in file["margin_min_db"])
+    step_s = file["time_s"][1] - file["time_s"][0]
+    assert missing > 0  # the dropout
+    assert summary["no_data_s"] == pytest.approx(missing * step_s, rel=1e-12)
+    _, flags = get(api, "flags")
+    assert [f["id"] for f in flags["flags"]] == [f"F{i + 1}" for i in range(len(flags["flags"]))]
+    gap = next(f for f in flags["flags"] if f["name"] == "missing_rx_position")
+    assert gap["end_s"] > gap["start_s"]
+    _, at = get(api, "platforms", time="12 s")
+    tracks = stored(run, "tracks.parquet", platform_id="uav1", step=at["step"])
+    assert at["platforms"]["uav1"]["lat_rad"] == tracks["lat_rad"][0]
+    assert at["platforms"]["uav1"]["height_m"] == tracks["height_m"][0]
+
+
+@pytest.mark.e2e
+@pytest.mark.req("CONV-12.4-05")
+@pytest.mark.req("CONV-13.1-11")
+def test_patterns_are_stored_and_older_runs_say_so(
+    api: RunApi, run: Path, tmp_path: Path, links: list[str]
+) -> None:
+    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    antenna = manifest["links"][0]["tx"]
+    _, reply = get(api, "patterns", antenna=antenna)
+    file = stored(run, "patterns.parquet", antenna=antenna)["gain_dbi"]
+    # A null in the pattern is -inf in the file, which JSON carries as text.
+    assert reply["columns"]["gain_dbi"] == ["-inf" if v == -math.inf else v for v in file]
+    assert len(reply["columns"]["gain_dbi"]) == 91 * 180  # 2 deg in theta and phi
+    assert get(api, "patterns", antenna="no/one")[0] == 400
+    assert get(api, "buildings")[1]["columns"] is None
+    old = tmp_path / "old"
+    shutil.copytree(run, old)
+    (old / "patterns.parquet").unlink()
+    del manifest["patterns"]
+    (old / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    _, reply = get(RunApi(old), "patterns", antenna=antenna)
+    assert (reply["columns"], reply["why_missing"]) == (None, "not stored in this run")
+
+
+@pytest.mark.construct
+@pytest.mark.req("CONV-13.1-11")
+@pytest.mark.req("CONV-13.1-12")
+def test_buildings_and_bullington_point_of_a_terrain_run(tmp_path: Path) -> None:
+    out = tmp_path / "run"
+    assert main(["run", str(write_terrain_scenario(tmp_path)), "--out", str(out)]) == 0
+    _, reply = get(RunApi(out), "buildings")
+    columns = reply["columns"]
+    assert columns["ring"] == [0] * 5
+    # A 25 m building on a flat 50 m DEM (tests/cli/test_cli_profile.py); float32 DEM.
+    assert columns["base_m"] == pytest.approx([50.0] * 5, abs=1e-4)
+    assert columns["top_m"] == pytest.approx([75.0] * 5, abs=1e-4)
+    rows = stored(out, "results.parquet")
+    # The point lies between the antennas, about 3 km apart.
+    assert all(0.0 < d < 3010.0 for d in rows["bullington_distance_m"])
+    # Line of sight over flat ground well below the ray: nu_max is negative (P.526-16 eq. 51).
+    assert all(v < 0.0 for v in rows["bullington_nu"])

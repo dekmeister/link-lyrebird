@@ -23,7 +23,8 @@ Blocking questions that the plan already tracks stay in PLAN.md
 | ISSUE-011 | HFSS FFD pattern adapter and complex-field patterns | Open: reader built (decision 0020); adapter needs a dipole export, an installed-antenna export and owner rulings | Antenna work for real HFSS patterns |
 | ISSUE-012 | Heights given to P.528 in the composite: chosen "for now", unvalidated | Open: fitted surface chosen 2026-11-30 (owner, decision 0019) pending measured data | Revisit at Stage 11 |
 | ISSUE-013 | Stored path profiles are full size | Open: full profiles chosen as a simple start (owner, 2026-12-03) | None |
-| ISSUE-014 | No envelopes of measured values | Open: the viewer gets measured values only when zoomed in to steps | Stage 13 measured overlay |
+| ISSUE-014 | No envelopes of measured values | Closed 2026-12-03 (Stage 13, decision 0025): the envelopes hold measured values | None |
+| ISSUE-015 | The hosts that serve Cesium ion assets are not confirmed | Open: online terrain does not load with a real token until they are listed | Use of the online build |
 
 ## ISSUE-001: LGPL and other weak-copyleft licences in the core
 
@@ -361,3 +362,14 @@ Raised 2026-12-03, Stage 12 (decision 0024).
 steps than the viewer asks for, the API returns an envelope level and no measured
 values, because the server computes nothing. If Stage 13's overlay needs them at
 every zoom, the core must store measured envelopes as well.
+
+Closed 2026-12-03: `envelopes.parquet` now holds them (decision 0025).
+
+## ISSUE-015: The hosts that serve Cesium ion assets are not confirmed
+
+Raised 2026-12-04, Stage 13 (decision 0025, review log 7).
+
+The online build lists `https://api.cesium.com` only. Published answers disagree on
+the host that serves the terrain. To settle it, open the online build with your own
+token, read the blocked host in the browser's console, and add it to
+`viewer/online/online-hosts.json`.

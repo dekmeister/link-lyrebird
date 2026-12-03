@@ -24,3 +24,6 @@ htmlcov/
 
 # Viewer bundle built by tools/build_viewer.py
 /src/link_lyrebird/server/_viewer/
+
+# Front-end packages installed by npm ci (decision 0025)
+/viewer/node_modules/

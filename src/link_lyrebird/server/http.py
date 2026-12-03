@@ -1,11 +1,12 @@
-"""The HTTP server: loopback only, read only (design doc 12.1; decision 0024).
+"""The HTTP server: loopback only, and read only but for the settings (decisions 0024, 0025).
 
 - It binds to 127.0.0.1 and refuses any other address.
 - A request must name this server in its ``Host`` header. Otherwise a web page
   elsewhere could point its own host name at 127.0.0.1 and read the run
   through the user's browser (DNS rebinding).
 - Only GET and HEAD are answered, and files only from inside the viewer bundle
-  and the tile folder.
+  and the tile folder. The one exception is ``PUT /api/settings``, which must also
+  come from this server's own pages (its ``Origin`` header) and be JSON.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from link_lyrebird.server.policy import content_security_policy, online_hosts
+from link_lyrebird.server.settings import MAX_BYTES, Settings, SettingsError
 
 LOOPBACK = "127.0.0.1"
 _TYPES = {
@@ -31,6 +33,7 @@ _TYPES = {
     ".png": "image/png",
     ".svg": "image/svg+xml",
     ".wasm": "application/wasm",
+    ".woff2": "font/woff2",
     ".terrain": "application/vnd.quantized-mesh",
 }
 
@@ -64,6 +67,10 @@ def file_below(root: Path, relative: str) -> Path | None:
     return path if path.is_relative_to(root.resolve()) and path.is_file() else None
 
 
+def _settings_reply(settings: dict[str, object]) -> Response:
+    return Response((json.dumps(settings, sort_keys=True) + "\n").encode())
+
+
 class LocalServer(ThreadingHTTPServer):
     """Serves ``api``, the viewer ``bundle`` and, if given, a ``tiles`` folder.
 
@@ -82,12 +89,14 @@ class LocalServer(ThreadingHTTPServer):
         *,
         host: str = LOOPBACK,
         port: int = 0,
+        settings: Settings | None = None,
     ) -> None:
         if host != LOOPBACK:
             raise ServerError(f"the server binds to {LOOPBACK} only, not {host!r}")
         self.api = api
         self.bundle = bundle
         self.tiles = tiles
+        self.settings = settings
         self.policy = content_security_policy(online_hosts(bundle))
         try:
             super().__init__((host, port), _Handler)
@@ -104,11 +113,31 @@ class LocalServer(ThreadingHTTPServer):
     def url(self) -> str:
         return f"http://{LOOPBACK}:{self.server_port}/"
 
+    def _names_us(self, host: str | None) -> bool:
+        return host in (f"{LOOPBACK}:{self.server_port}", f"localhost:{self.server_port}")
+
+    def store(
+        self, target: str, host: str | None, origin: str | None, kind: str | None, body: bytes
+    ) -> Response:
+        """Answer a PUT: only the settings, and only from a page of this server."""
+        if not self._names_us(host) or origin != f"http://{host}":
+            return error(HTTPStatus.FORBIDDEN, "the request does not come from this server's page")
+        if target != "/api/settings" or self.settings is None:
+            return error(HTTPStatus.METHOD_NOT_ALLOWED, "only the settings can be written")
+        if kind != "application/json":
+            return error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "settings must be application/json")
+        try:
+            return _settings_reply(self.settings.write(body))
+        except SettingsError as exc:
+            return error(HTTPStatus.BAD_REQUEST, str(exc))
+
     def respond(self, target: str, host: str | None) -> Response:
-        if host not in (f"{LOOPBACK}:{self.server_port}", f"localhost:{self.server_port}"):
+        if not self._names_us(host):
             return error(HTTPStatus.FORBIDDEN, "the Host header does not name this server")
         parts = urlsplit(target)
         path = unquote(parts.path)
+        if path == "/api/settings":
+            return _settings_reply({} if self.settings is None else self.settings.read())
         if path.startswith("/api/"):
             query = parse_qs(parts.query, keep_blank_values=True)
             return self.api(path.removeprefix("/api/"), query)
@@ -137,6 +166,32 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # a failed request must not stop the server
             message = f"{type(exc).__name__}: {exc}"
             response = error(HTTPStatus.INTERNAL_SERVER_ERROR, message)
+        self._send(response, with_body)
+
+    def do_PUT(self) -> None:
+        try:
+            size = int(self.headers.get("Content-Length") or "")
+        except ValueError:
+            size = -1
+        if not 0 <= size <= MAX_BYTES:
+            self.close_connection = True  # the body is not read
+            self._send(error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "invalid size"), True)
+            return
+        body = self.rfile.read(size)
+        headers = self.headers
+        try:
+            response = self.server.store(
+                self.path,
+                headers.get("Host"),
+                headers.get("Origin"),
+                headers.get("Content-Type"),
+                body,
+            )
+        except Exception as exc:  # a full disk, for example
+            response = error(HTTPStatus.INTERNAL_SERVER_ERROR, f"{type(exc).__name__}: {exc}")
+        self._send(response, True)
+
+    def _send(self, response: Response, with_body: bool) -> None:
         self.send_response(response.status)
         for name, value in {
             "Content-Type": response.content_type,

@@ -42,7 +42,7 @@ import numpy.typing as npt
 from link_lyrebird.geometry.datum import ELLIPSOIDAL, WGS84_ELLIPSOIDAL, DatumError, GeoidGrid
 from link_lyrebird.ingest.dem import TerrainError
 from link_lyrebird.ingest.gis import require_local_path
-from link_lyrebird.ingest.source_crs import SourceCrs, SourceCrsError, source_crs
+from link_lyrebird.ingest.source_crs import SourceCrs, SourceCrsError, source_crs, to_internal
 
 FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
@@ -170,6 +170,21 @@ class BuildingsInfo:
     dem_rule: Literal["replace", "add"]
 
 
+@dataclass(frozen=True)
+class BuildingRing:
+    """One ring of a footprint polygon; ring 0 is the exterior, the others are holes."""
+
+    building: int
+    polygon: int
+    ring: int
+    lat_rad: FloatArray
+    lon_rad: FloatArray
+    above_ground_m: float
+    """NaN for absolute tops."""
+    absolute_top_m: float
+    """Ellipsoidal; NaN for heights above ground."""
+
+
 class BuildingSet:
     """Footprints ready to merge into profiles (see the module docstring)."""
 
@@ -226,6 +241,44 @@ class BuildingSet:
             height[idx] = self._replace_above_ground(terrain_m, idx, full_value)
         building[idx] = True
         return height, building
+
+    def rings(self) -> list[BuildingRing]:
+        """Every footprint ring in WGS 84, for display (decision 0025).
+
+        ``absolute_top_m`` is the highest converted top over the polygon's exterior
+        vertices, or NaN for heights above ground.
+        """
+        shapes = [
+            (i, j, k, ring, footprint.height_m)
+            for i, footprint in enumerate(self._footprints)
+            for j, rings in enumerate(footprint.polygons)
+            for k, ring in enumerate(rings)
+            if len(ring)
+        ]
+        if not shapes:
+            return []
+        points = np.concatenate([s[3] for s in shapes])
+        try:
+            lat, lon = to_internal(self._crs, points[:, 0], points[:, 1])
+        except SourceCrsError as exc:
+            raise TerrainError(f"buildings {self.info.path}: {exc}") from exc
+        out: list[BuildingRing] = []
+        tops: dict[tuple[int, int], float] = {}
+        at = 0
+        for i, j, k, ring, value in shapes:
+            part = slice(at, at + len(ring))
+            at = part.stop
+            if k == 0:
+                tops[i, j] = (
+                    float(self._top_m(lat[part], lon[part], np.full(len(ring), value)).max())
+                    if self.info.height == "absolute"
+                    else math.nan
+                )
+            above = value if self.info.height == "above_ground" else math.nan
+            out.append(
+                BuildingRing(i, j, k, lat[part], lon[part], above, tops.get((i, j), math.nan))
+            )
+        return out
 
     @staticmethod
     def _replace_above_ground(

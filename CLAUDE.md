@@ -31,7 +31,10 @@ uv lock                                # after changing dependencies; commit uv.
 uv lock --check                        # is uv.lock up to date with pyproject.toml
 python tools/build_p528.py             # build the NTIA P.528 library (g++ or MSVC); needed to run P.528
 python tools/build_itm.py              # build the NTIA ITM library (g++ or MSVC); needed to run ITM
+(cd viewer && npm ci)                  # front-end packages (Node.js; install scripts are off)
 python tools/build_viewer.py           # build the viewer bundle; needed by lyrebird serve
+(cd viewer && npm run types && npm test)  # front-end types and unit tests
+python -m playwright install chromium  # the browser of the viewer tests
 pytest                                 # full suite, offline guard on
 pytest -m "unit or property"           # fast loop
 pytest --require-reference             # stage gate: missing reference data fails
@@ -52,6 +55,8 @@ lyrebird export FORMAT <run> --out F    # csv, parquet, gpkg, czml, kml, outages
                                        # comparison; reads only the run folder (decision 0023)
 lyrebird tiles <scenario.yaml> --out D  # display tiles of the DEM and imagery (decision 0024)
 lyrebird serve <run> [--tiles D]       # serve a stored run at 127.0.0.1 only
+lyrebird view <run> [--tiles D] [--browser]  # serve it and open the viewer; no arguments at all
+                                       # give the start page of ./runs
 lyrebird position --lat=-30deg --lon=140deg --height=215m --height-datum=AHD --geoid-grid=g.gtx
                                        # convert one position (CRS, datum, lever arm)
 lyrebird log-summary <scenario.yaml> <platform>  # read one log as a run would
@@ -79,7 +84,7 @@ src/link_lyrebird/
   cli/          command-line entry points
   tiles/        DEM and imagery to viewer tiles (display only)
   server/       localhost server and run API
-viewer/         viewer sources: default/ and online/ (CesiumJS from Stage 13)
+viewer/         viewer sources (TypeScript), bundle.mjs and online/
 tests/          mirrors src; tests/data holds redistributable fixtures
 reference_data/ git-ignored; user-supplied reference material
 docs/           design doc, decisions, verification status
@@ -134,6 +139,29 @@ These come from the design doc. Breaking one is a defect even if tests pass.
     POSIX-only calls; locate bundled data files through one resource helper,
     never relative to the working directory; assume paths may contain spaces
     and non-ASCII characters and that the install location is read-only.
+
+## UI rules
+
+For all front-end work. The spec is `docs/ui/UI-SPEC.md`; decision 0025 lists where
+this project differs from it, and wins. `docs/ui/reference/` and the fixture are
+design references, not product code.
+
+- **The core computes, the UI presents.** If a number is missing, add it to the core
+  and the API. Never derive it in the UI, not even for drawing.
+- **Formatting goes through the formatting module only.** No `toFixed` in components.
+  dB, dBm and dBi to 1 dp, minus sign U+2212, `-0.0` shown as `0.0`, `null` shown as
+  `—` with a reason. Power is dBm; heights are ellipsoidal, with the datum stated.
+- **Units on every value.** Tabular figures (`.num`) on every number.
+- **Tokens only.** No raw hex colours outside `tokens.css`. Globe overlays use
+  `--globe-*` in both themes, with a dark casing under every line.
+- **Margin state = colour + glyph + pattern**, always all three.
+- **Flags show on the globe, the timeline and the table** with the same ID, never red
+  and never a fill. Wording is neutral.
+- **Plots draw the stored envelopes.** Never average or thin margin or received power.
+  A gap is a broken line.
+- **Keyboard handlers are scoped to the app root** and ignored while a text field has
+  focus. Real buttons and inputs, a visible focus ring, axe-core clean.
+- **No decoration**: no gradients, shadows, illustrations or emoji.
 
 ## Testing rules
 

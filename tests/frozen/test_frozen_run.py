@@ -58,6 +58,8 @@ def test_run_from_executable_is_byte_identical(
         output.manifest,
         tracks=output.tracks,
         measured=output.measured,
+        patterns=output.patterns,
+        buildings=output.buildings,
     )
     frozen = (folder / "frozen" / "results.parquet").read_bytes()
     unfrozen = (folder / "unfrozen" / "results.parquet").read_bytes()

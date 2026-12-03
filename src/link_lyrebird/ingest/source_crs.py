@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 from pyproj import CRS, Transformer
+from pyproj.enums import TransformDirection
 from pyproj.exceptions import CRSError, ProjError
 
 from link_lyrebird.geometry.datum import DatumError, HorizontalTransform, resolve_horizontal
@@ -64,6 +65,28 @@ class SourceCrs:
         except ProjError as exc:
             raise SourceCrsError(f"cannot project a point: {exc}") from exc
         return np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+
+
+def to_internal(source: SourceCrs, x: FloatArray, y: FloatArray) -> tuple[FloatArray, FloatArray]:
+    """WGS 84 (latitude, longitude) in radians of points (x, y) in the file's CRS.
+
+    The reverse of :meth:`SourceCrs.xy`. Raises SourceCrsError as it does.
+    """
+    lon_deg, lat_deg = x, y
+    if source.to_projected is not None:
+        try:
+            lon_deg, lat_deg = source.to_projected.transform(
+                x, y, direction=TransformDirection.INVERSE, errcheck=True
+            )
+        except ProjError as exc:
+            raise SourceCrsError(f"cannot unproject a point: {exc}") from exc
+    try:
+        lat, lon, _ = source.horizontal.transform(
+            np.radians(lat_deg), np.radians(lon_deg), np.zeros(np.shape(lat_deg))
+        )
+    except DatumError as exc:
+        raise SourceCrsError(str(exc)) from exc
+    return lat, lon
 
 
 def source_crs(definition: str) -> SourceCrs:
