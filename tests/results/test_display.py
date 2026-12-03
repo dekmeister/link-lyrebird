@@ -9,9 +9,11 @@ from link_lyrebird.results.display import (
     budget_rows,
     flag_intervals,
     link_summary,
+    look_from,
     margin_state,
     marginal_limit_db,
     mean_rows,
+    profile_drawing,
 )
 
 # One stored row, worked by hand with P_r = P_t - L_tx + G_t - L_b - L_pol + G_r - L_rx:
@@ -194,3 +196,34 @@ def test_link_summary_counts_by_hand() -> None:
     assert (s["lowest_margin_db"], s["highest_margin_db"]) == (-2.0, 5.0)
     empty = link_summary(np.arange(1, dtype=np.int64), np.array([np.nan]), 0.5, 3.0)
     assert empty["availability_percent"] is None
+
+
+@pytest.mark.unit
+def test_look_angles_by_hand() -> None:
+    """At 0 N 0 E: ECEF x is up, y is east and z is north. Target 300 m east and 400 m up."""
+    origin = np.array([6378137.0, 0.0, 0.0])
+    look = look_from(origin, origin + np.array([400.0, 300.0, 0.0]))
+    # Azimuth 90 deg (east; north would be 0), elevation atan(4/3), range 500 m. 1e-9 covers
+    # the rounding of 6e6 m coordinates over 500 m.
+    assert look["azimuth_rad"] == pytest.approx(math.pi / 2, abs=1e-9)
+    assert look["elevation_rad"] == pytest.approx(math.atan2(4.0, 3.0), abs=1e-9)
+    assert look["range_m"] == pytest.approx(500.0, abs=1e-6)
+    west = look_from(origin, origin + np.array([0.0, -300.0, 0.0]))
+    assert west["azimuth_rad"] == pytest.approx(1.5 * math.pi, abs=1e-9)
+    assert math.isnan(look_from(origin, np.full(3, np.nan))["range_m"])
+
+
+@pytest.mark.unit
+def test_profile_curves_by_hand() -> None:
+    curves = profile_drawing(
+        {
+            "terrain_m": [10.0, None],
+            "height_m": [30.0, None],
+            "bulge_m": [2.0, 2.0],
+            "ray_height_m": [50.0, 51.0],
+            "fresnel_radius_m": [5.0, 6.0],
+        }
+    )
+    assert (curves["terrain_m"][0], curves["surface_m"][0]) == (12.0, 32.0)
+    assert (curves["fresnel_low_m"], curves["fresnel_high_m"]) == ([45.0, 45.0], [55.0, 57.0])
+    assert math.isnan(curves["terrain_m"][1]) and math.isnan(curves["surface_m"][1])

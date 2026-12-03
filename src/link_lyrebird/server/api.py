@@ -23,7 +23,9 @@ For the viewer, made by the core from the run folder (``results.display``; decis
   time, signed, as the lowest and highest value of each step or envelope bin.
 - ``flags``: every flag interval of the run.
 - ``summary?link=``: margin states, outages and totals, from the worst margin.
-- ``platforms?time=``: each platform's stored position and attitude at a step.
+- ``platforms?time=``: each platform's stored position and attitude at a step, and
+  each link's azimuth, elevation and range between its antennas.
+- ``tracks?platform=``: the stored positions of one moving platform.
 - ``tiles``: whether the display tiles were made from the DEM the run used.
 - ``patterns?antenna=`` and ``buildings``: the stored display tables. ``columns`` is
   null, with the reason, where the run has none.
@@ -53,12 +55,16 @@ import numpy.typing as npt
 from link_lyrebird.results.display import (
     STATISTICS,
     FlagInterval,
+    antenna_ecef,
     budget_rows,
     flag_intervals,
     link_summary,
+    look_from,
     margin_state,
     marginal_limit_db,
     mean_rows,
+    platform_pose,
+    profile_drawing,
     term_column,
 )
 from link_lyrebird.results.envelopes import SERIES, TERMS, primary_excess_db
@@ -220,6 +226,7 @@ class RunApi:
                 "patterns": self._patterns,
                 "buildings": self._buildings,
                 "tiles": self._tiles,
+                "tracks": self._tracks,
             }.get(path)
             if handler is None:
                 return error(HTTPStatus.NOT_FOUND, f"no such resource: /api/{path}")
@@ -257,8 +264,8 @@ class RunApi:
         return {**about, "link_id": link_id, "columns": {k: v[0] for k, v in row.items()}}
 
     def _profile(self, query: dict[str, str]) -> object:
-        link_id, _ = self._link(query)
-        about, _ = self._step(query)
+        link_id, first = self._link(query)
+        about, i = self._step(query)
         columns = None
         if "profiles" in self.run.manifest:
             step = about["step"]
@@ -271,7 +278,19 @@ class RunApi:
                     if c.name not in ("link_id", "step")
                 }
         why = None if columns else "no profile is stored for this link at this step"
-        return {**about, "link_id": link_id, "columns": columns, "why_missing": why}
+        row = self.results.read(first + i, first + i + 1)
+        return {
+            **about,
+            "link_id": link_id,
+            "columns": columns,
+            "why_missing": why,
+            "drawing": None if columns is None else profile_drawing(columns),
+            "bullington_distance_m": row.get("bullington_distance_m", [None])[0],
+            "bullington_nu": row.get("bullington_nu", [None])[0],
+            "clearance_m": row["clearance_m"][0],
+            "fresnel_radius_m": row["fresnel_radius_m"][0],
+            "additive_loss_db": row["additive_loss_db"][0],
+        }
 
     def _range(self, query: dict[str, str]) -> tuple[float, float, int, int, int]:
         """(from_s, to_s, max_points, first step, last step + 1) of a request."""
@@ -432,23 +451,54 @@ class RunApi:
 
     def _platforms(self, query: dict[str, str]) -> object:
         about, _ = self._step(query)
-        found: dict[str, object] = {}
-        for name, record in self.run.platforms.items():
-            found[name] = {"kind": record["kind"], **(record.get("position") or {})}
+        rows: dict[str, dict[str, Any]] = {}
         if "tracks" in self.run.manifest:
             tracks = self.run.tracks
             at = np.flatnonzero(np.asarray(tracks.column("step").values) == about["step"])
             for i in at.tolist():
                 row = {c.name: c.values[i] for c in tracks.columns}
-                found[str(row["platform_id"])] = {
-                    "kind": "log",
-                    **{
-                        k: v.item() if isinstance(v, np.generic) else v
-                        for k, v in row.items()
-                        if k not in ("platform_id", "step", "time_s")
-                    },
+                rows[str(row["platform_id"])] = row
+        poses = {
+            name: platform_pose(record, rows.get(name))
+            for name, record in self.run.platforms.items()
+            if record["kind"] == "fixed" or name in rows
+        }
+        # Both are at the step's centre; a budget's terms are at its worst or best sample.
+        looks: dict[str, object] = {}
+        for link in self.run.links:
+            ends = [str(link[end]).split("/", 1) for end in ("tx", "rx")]
+            if all(platform in poses for platform, _ in ends):
+                tx, rx = (antenna_ecef(self.run.platforms[p], a, poses[p]) for p, a in ends)
+                looks[str(link["id"])] = {
+                    "from_tx": look_from(tx, rx),
+                    "from_rx": look_from(rx, tx),
                 }
-        return {**about, "platforms": found, "height_reference": "WGS 84 ellipsoid"}
+        return {
+            **about,
+            "platforms": {
+                name: {"kind": self.run.platforms[name]["kind"], **pose}
+                for name, pose in poses.items()
+            },
+            "looks": looks,
+            "height_reference": "WGS 84 ellipsoid",
+        }
+
+    def _tracks(self, query: dict[str, str]) -> object:
+        name = query.get("platform", "")
+        record = self.run.platforms.get(name)
+        if record is None:
+            raise RequestError(f"no platform {name!r} in the run")
+        if record["kind"] == "fixed" or "tracks" not in self.run.manifest:
+            return {"run_id": self.run.run_id, "columns": None, "why_missing": "no stored track"}
+        rows = self.run.rows(self.run.tracks, "platform_id", name)
+        names = ("time_s", "lat_rad", "lon_rad", "height_m")
+        return {
+            "run_id": self.run.run_id,
+            "columns": {
+                n: np.asarray(self.run.tracks.column(n).values[rows]).tolist() for n in names
+            },
+            "why_missing": None,
+        }
 
     def _stored(self, key: str, where: tuple[str, str] | None = None) -> object:
         table = read_display_table(self.folder, key)

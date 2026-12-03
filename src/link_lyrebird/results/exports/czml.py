@@ -48,6 +48,8 @@ STATES: dict[str, tuple[RGBA, int | None, int]] = {
     "marginal": ((242, 193, 78, 255), 12, 0b1111111111100000),
     "failed": ((226, 80, 138, 255), 5, 0b1111110000000000),
 }
+CASING_RGBA: RGBA = (11, 14, 17, 255)
+"""Dark edge, or gap between dashes, so that a line is seen over any imagery."""
 FLAG_RGBA: RGBA = (194, 179, 247, 110)
 BORESIGHT_RGBA: RGBA = (233, 237, 241, 255)
 BORESIGHT_M = 200.0
@@ -231,8 +233,10 @@ def czml_document(run: RunData) -> list[dict[str, Any]]:
             rgba, length, pattern = STATES[state]
             color = {"color": {"rgba": list(rgba)}}
             if length is None:
-                return {"solidColor": color}
-            return {"polylineDash": {**color, "dashLength": length, "dashPattern": pattern}}
+                outline = {"outlineColor": {"rgba": list(CASING_RGBA)}, "outlineWidth": 1.5}
+                return {"polylineOutline": {**color, **outline}}
+            dash = {"gapColor": {"rgba": list(CASING_RGBA)}, "dashLength": length}
+            return {"polylineDash": {**color, **dash, "dashPattern": pattern}}
 
         positions = {
             "references": [f"antenna/{link['tx']}#position", f"antenna/{link['rx']}#position"]
@@ -262,7 +266,7 @@ def czml_document(run: RunData) -> list[dict[str, Any]]:
                 "polyline": {
                     "positions": positions,
                     "arcType": "NONE",
-                    "width": 3,
+                    "width": 6,
                     "show": _intervals(
                         run, [s != "no_data" for s in states], edge, lambda s: {"boolean": s}
                     ),

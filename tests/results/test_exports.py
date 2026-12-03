@@ -179,7 +179,7 @@ def test_czml_follows_the_published_schema_and_the_run(
         if not math.isnan(margin):
             state = "failed" if margin < 0 else "marginal" if margin < 3 else "good"
             material = current(line["material"])
-            shown = material.get("solidColor") or material["polylineDash"]
+            shown = material.get("polylineOutline") or material["polylineDash"]
             assert tuple(shown["color"]["rgba"]) == STATES[state][0]
             assert ("polylineDash" in material) == (state != "good")  # never colour alone
 

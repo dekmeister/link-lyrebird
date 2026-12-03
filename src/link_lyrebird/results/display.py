@@ -21,6 +21,9 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from link_lyrebird.geometry.antenna_frame import antenna_position_ecef
+from link_lyrebird.geometry.attitude import Attitude
+from link_lyrebird.geometry.frames import ecef_to_geodetic, ecef_vector_to_ned, geodetic_to_ecef
 from link_lyrebird.results.envelopes import primary_excess_db
 from link_lyrebird.results.exports.data import FloatArray, runs_of
 from link_lyrebird.results.exports.outages import outage_intervals
@@ -377,3 +380,80 @@ def term_column(key: str, statistic: str) -> tuple[str, str, float]:
     if key in ("polarisation_loss", "free_space_loss", "basic_loss", "ground_reflection_loss"):
         return f"{key}_at_{end}", "db", -1.0
     raise KeyError(key)
+
+
+# --------------------------------------------------------------------------
+# Geometry at a step, and the path profile
+# --------------------------------------------------------------------------
+
+
+def platform_pose(record: Mapping[str, Any], row: Mapping[str, Any] | None) -> dict[str, float]:
+    """A platform's position and yaw, pitch and roll (radians); NaN where missing.
+
+    ``record`` is its manifest record and ``row`` its tracks row (None if it is fixed).
+    """
+    if row is None:
+        position = record["position"]
+        place = {k: float(position[k]) for k in ("lat_rad", "lon_rad", "height_m")}
+        quaternion = [float(q) for q in position["body_to_ned_xyzw"]]
+    else:
+        place = {k: float(row[k]) for k in ("lat_rad", "lon_rad", "height_m")}
+        quaternion = [float(row[f"body_to_ned_q{c}"]) for c in "xyzw"]
+    angles = [math.nan] * 3
+    if not any(math.isnan(q) for q in quaternion):
+        angles = [float(a) for a in Attitude.from_quaternion_xyzw(quaternion).euler_ypr()]
+    keys = ("yaw_rad", "pitch_rad", "roll_rad")
+    return {
+        **place,
+        **dict(zip(keys, angles, strict=True)),
+        **{f"body_to_ned_q{c}": q for c, q in zip("xyzw", quaternion, strict=True)},
+    }
+
+
+def antenna_ecef(
+    record: Mapping[str, Any], antenna_id: str, pose: Mapping[str, float]
+) -> FloatArray:
+    """An antenna's phase centre (ECEF, metres); NaN where the pose is missing."""
+    (antenna,) = [a for a in record["antennas"] if a["id"] == antenna_id]
+    quaternion = [pose[f"body_to_ned_q{c}"] for c in "xyzw"]
+    if any(math.isnan(v) for v in (*quaternion, pose["lat_rad"])):
+        return np.full(3, np.nan)
+    return antenna_position_ecef(
+        geodetic_to_ecef(pose["lat_rad"], pose["lon_rad"], pose["height_m"]),
+        Attitude.from_quaternion_xyzw(quaternion),
+        np.asarray(antenna["lever_arm_body_m"], dtype=np.float64),
+    )
+
+
+def look_from(observer_ecef_m: FloatArray, target_ecef_m: FloatArray) -> dict[str, float]:
+    """Azimuth from true north, clockwise, and elevation above the local horizontal (radians),
+    at the observer, and the straight-line range. NaN if a point is missing."""
+    if np.isnan(observer_ecef_m).any() or np.isnan(target_ecef_m).any():
+        return {"azimuth_rad": math.nan, "elevation_rad": math.nan, "range_m": math.nan}
+    lat, lon, _ = ecef_to_geodetic(observer_ecef_m)
+    delta = target_ecef_m - observer_ecef_m
+    north, east, down = (float(v) for v in ecef_vector_to_ned(delta, lat, lon))
+    return {
+        "azimuth_rad": math.atan2(east, north) % (2.0 * math.pi),
+        "elevation_rad": math.atan2(-down, math.hypot(north, east)),
+        "range_m": float(np.linalg.norm(delta)),
+    }
+
+
+def profile_drawing(columns: Mapping[str, Sequence[Any]]) -> dict[str, list[float]]:
+    """The curves of a stored profile over the curved Earth, for drawing.
+
+    Terrain and surface have the stored bulge added. The first Fresnel zone is the ray
+    plus and minus its radius, measured vertically.
+    """
+
+    def get(name: str) -> FloatArray:
+        return np.array([math.nan if v is None else v for v in columns[name]], dtype=np.float64)
+
+    bulge, ray, radius = get("bulge_m"), get("ray_height_m"), get("fresnel_radius_m")
+    return {
+        "terrain_m": (get("terrain_m") + bulge).tolist(),
+        "surface_m": (get("height_m") + bulge).tolist(),
+        "fresnel_low_m": (ray - radius).tolist(),
+        "fresnel_high_m": (ray + radius).tolist(),
+    }
